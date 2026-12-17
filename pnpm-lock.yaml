@@ -261,6 +261,9 @@ importers:
       '@earendil-works/pi-schema':
         specifier: 1.10.0
         version: 1.10.0
+      '@tasuke/agents':
+        specifier: workspace:*
+        version: link:../agents
       '@tasuke/config':
         specifier: workspace:*
         version: link:../config

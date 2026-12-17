@@ -13,6 +13,7 @@ const ask = new Set([
   "run_sandbox",
   "call_mcp",
   "delegate",
+  "consult",
   "propose_skill",
 ]);
 export function guard(db: DB, owner: () => number) {

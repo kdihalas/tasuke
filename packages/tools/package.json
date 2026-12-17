@@ -5,6 +5,7 @@
   "dependencies": {
     "@earendil-works/pi-durable": "1.10.0",
     "@earendil-works/pi-schema": "1.10.0",
+    "@tasuke/agents": "workspace:*",
     "@tasuke/config": "workspace:*",
     "@tasuke/database": "workspace:*",
     "@tasuke/mcp": "workspace:*",

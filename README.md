@@ -66,9 +66,25 @@ flowchart TD
 
 The primary conversation serves the CLI, dashboard and Telegram operator's /ask command. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory writes, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
 
-The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The prompt includes the eight latest facts and a compact index of active skill names and descriptions. FTS5 supports additional recall. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
+The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The assistant retrieves up to four matching saved facts with FTS5. Use recall for additional searches. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
 
-The worker pool runs up to three independent Pi conversations for researcher, developer and reviewer profiles. Workers can search and read bundled procedures. They cannot access private skills, memory or execution tools. Supply source material in the prompt. To execute code, use the primary conversation's approved SBX tool. Scheduled jobs use a unique schedule/time key, coalesce missed intervals into one run and reuse their submission on recovery. Activity counts final response usage observed by the host. Intermediate turns, retries and interrupted waits can make actual costs higher.
+The worker pool runs up to three independent Pi conversations with researcher, developer, reviewer, operator and planner profiles. Workers can search and read bundled procedures. They cannot access private skills, memory or execution tools. Supply source material in the prompt. To execute code, use the primary conversation's approved SBX tool. Scheduled jobs use a unique schedule/time key, coalesce missed intervals into one run and reuse their submission on recovery. Activity counts final response usage observed by the host. Intermediate turns, retries and interrupted waits can make actual costs higher.
+
+## Working with specialists
+
+For a quick question, Tasuke can answer directly. Before a model request, Tasuke ranks skills by name, description and common technical shorthand. It supplies up to four candidates and can load one short procedure automatically when the match is clear. A short follow-up such as “Check that again” can reuse terms from the preceding request. This is keyword matching, so ask for a skill by name if the match is ambiguous. The full catalog remains searchable.
+
+| Need | Ask Tasuke to… |
+| --- | --- |
+| Evidence assessment | Consult a researcher to find the weakest claim in a report and explain what could refute it. |
+| A second opinion | Consult a reviewer to find a concrete failure case for a proposed patch. |
+| Implementation | Ask a developer to turn a contract into code and a regression test. |
+| Incident analysis | Have an operator distinguish the top two hypotheses using the supplied telemetry. |
+| Planning | Ask a planner to identify a risky dependency and the smallest testable milestone. |
+
+The primary conversation can use **consult** to get a specialist's answer before replying. Inspect the profile and brief in the approval request. The specialist receives the approved brief and access to built-in skill readers. Private memory and the parent transcript are not automatically copied. A brief can still contain information from the parent chat, so review it before approving. Pi Durable parks the parent tool until the child settles. A consultation incurs additional model usage. The specialist uses the same model and cannot launch further consultations.
+
+Use **delegate** for asynchronous work that should appear under Tasks. The assistant can retrieve it later by job ID. Both actions require approval.
 
 ## Optional connections
 
