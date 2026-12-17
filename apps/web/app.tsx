@@ -53,6 +53,24 @@ function Scene() {
 }
 const date = (n: string) => new Date(Number(n)).toLocaleString();
 function App() {
+  const [filter, setFilter] = useState(""),
+    [category, setCategory] = useState(""),
+    [preview, show] = useState<Record<string, string>>({});
+  async function inspect(s: Row) {
+    const key = s.name + "@" + s.version;
+    if (preview[key]) {
+      show((old) => ({ ...old, [key]: "" }));
+      return;
+    }
+    try {
+      const file = await api(
+        "skills/" + encodeURIComponent(s.name) + "/" + s.version,
+      );
+      show((old) => ({ ...old, [key]: file.body }));
+    } catch (e) {
+      error(String(e));
+    }
+  }
   const [token, auth] = useState(""),
     [data, set] = useState<State>(),
     [tab, go] = useState("Chat"),
@@ -270,12 +288,24 @@ function App() {
           {["Memory", "Skills", "Tasks", "Schedules"].includes(tab) && (
             <form onSubmit={submit}>
               {tab === "Skills" && (
-                <input
-                  name="name"
-                  placeholder="Skill name"
-                  required
-                  pattern="[A-Za-z0-9_\\-]+"
-                />
+                <>
+                  <input
+                    name="name"
+                    placeholder="Skill name, e.g. monthly-report"
+                    maxLength={64}
+                    required
+                    pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  />
+                  <input
+                    name="description"
+                    placeholder="When should Tasuke use this skill?"
+                    maxLength={1024}
+                  />
+                  <small>
+                    Paste a complete SKILL.md or write the procedure below. A
+                    supplied YAML header takes precedence.
+                  </small>
+                </>
               )}
               <textarea
                 name={
@@ -418,25 +448,75 @@ function App() {
                 </button>
               </article>
             ))}
-          {tab === "Skills" &&
-            rows.map((s) => (
-              <article key={s.name + s.version}>
-                <small>{s.status}</small>
-                <h3>
-                  {s.name} · v{s.version}
-                </h3>
-                <pre>{s.body}</pre>
-                {s.status !== "active" && (
-                  <button
-                    onClick={() =>
-                      act("publish", { id: s.name, version: s.version })
-                    }
-                  >
-                    Activate version
-                  </button>
-                )}
-              </article>
-            ))}
+          {tab === "Skills" && (
+            <>
+              <div className="line">
+                <input
+                  type="search"
+                  aria-label="Search skills"
+                  placeholder="Search skills"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                />
+                <select
+                  aria-label="Skill category"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  <option value="">All categories</option>
+                  {[...new Set(rows.map((s) => s.category))].sort().map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <small>
+                {rows.filter((s) => s.status === "active").length} active ·{" "}
+                {rows.filter((s) => s.status === "draft").length} drafts
+              </small>
+              {rows
+                .filter(
+                  (s) =>
+                    (!category || category === s.category) &&
+                    [s.name, s.description, s.category, s.status]
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(filter.toLowerCase()),
+                )
+                .map((s) => {
+                  const key = s.name + "@" + s.version;
+                  return (
+                    <article key={key}>
+                      <small>
+                        {s.category} · {s.source} · {s.status} · revision{" "}
+                        {s.version}
+                      </small>
+                      <h3>{s.name}</h3>
+                      <p>{s.description}</p>
+                      <button className="link" onClick={() => inspect(s)}>
+                        {preview[key] ? "Hide instructions" : "View SKILL.md"}
+                      </button>
+                      {preview[key] && (
+                        <>
+                          <pre>{preview[key]}</pre>
+                          {s.status !== "active" && (
+                            <button
+                              onClick={() =>
+                                act("publish", {
+                                  id: s.name,
+                                  version: s.version,
+                                })
+                              }
+                            >
+                              Activate version
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </article>
+                  );
+                })}
+            </>
+          )}
           {tab === "Sandboxes" &&
             rows.map((s) => (
               <article key={s.name}>

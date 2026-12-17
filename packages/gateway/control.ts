@@ -1,7 +1,7 @@
 import type { openAssistant } from "@tasuke/runtime/runtime.ts";
 import { enqueue, schedule } from "@tasuke/scheduler/index.ts";
 import { remember, recall } from "@tasuke/memory/index.ts";
-import { draft, publish } from "@tasuke/skills/index.ts";
+import { draft, publish, revisions } from "@tasuke/skills/index.ts";
 import { cleanup } from "@tasuke/sbx/index.ts";
 import { enabled, field, identifier } from "@tasuke/config/index.ts";
 import { profiles } from "@tasuke/agents/index.ts";
@@ -30,7 +30,7 @@ export async function snapshot(a: Assistant, q = "") {
     memories: q
       ? recall(db, q)
       : all("SELECT * FROM memories ORDER BY id DESC LIMIT 100"),
-    skills: all("SELECT * FROM skills ORDER BY created DESC LIMIT 100"),
+    skills: revisions(db),
     sandboxes: all("SELECT * FROM sandboxes ORDER BY updated DESC LIMIT 40"),
     events: await db.recent(),
     profiles,
@@ -71,7 +71,7 @@ export async function action(a: Assistant, b: Record<string, unknown>) {
       db.prepare("DELETE FROM memories WHERE id=?").run(Number(id()));
       break;
     case "draft":
-      draft(db, b.name, b.body);
+      draft(db, b.name, b.body, b.description);
       break;
     case "publish":
       publish(db, id(), Number(b.version));

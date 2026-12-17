@@ -32,7 +32,12 @@ export async function openAssistant(
   ).run();
   const registry = createRegistry();
   let owner = -1;
-  registry.install(extension(db, () => owner));
+  const assistantTools = extension(db, () => owner);
+  registry.install(assistantTools);
+  const readers = assistantTools.tools!.filter(
+    (t) => t.name === "read_skill" || t.name === "list_skills",
+  );
+  const configured = new Set<number>();
   const models = createModels();
   models.setProvider(provider);
   const storage = await openNodeSqliteStorage(path);
@@ -82,10 +87,11 @@ export async function openAssistant(
         const chat = await harness.createConversation(
           {
             ownership: { kind: "ownerless" },
-            agent: { model, instructions, tools: [], maxTurns: 4 },
+            agent: { model, instructions, tools: readers, maxTurns: 4 },
           },
           ctx,
         );
+        configured.add(chat.id);
         return chat.id;
       },
       async ask(
@@ -108,6 +114,10 @@ export async function openAssistant(
                 ctx,
               );
         if (!root) throw new Error("Unknown conversation");
+        if (root.id !== owner && !configured.has(root.id)) {
+          await root.configure({ tools: readers }, ctx);
+          configured.add(root.id);
+        }
         const submission = await root.submit(
           { type: "input", content, requestId },
           ctx,

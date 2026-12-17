@@ -50,6 +50,15 @@ export function server(
     if (auth.length !== expected.length || !timingSafeEqual(auth, expected))
       return reply.code(401).send({ error: "Unauthorized" });
   });
+  app.get<{ Params: { name: string; version: string } }>(
+    "/v1/skills/:name/:version",
+    async (req, reply) => {
+      const row = assistant.db
+        .prepare("SELECT body FROM skills WHERE name=? AND version=?")
+        .get(req.params.name, Number(req.params.version));
+      return row ?? reply.code(404).send({ error: "Skill not found" });
+    },
+  );
   app.get<{ Querystring: { q?: string } }>("/v1/state", async (req) =>
     snapshot(assistant, String(req.query.q ?? "").slice(0, 256)),
   );

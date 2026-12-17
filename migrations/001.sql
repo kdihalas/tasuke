@@ -13,3 +13,8 @@ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, request TEXT UNIQUE,
 CREATE INDEX IF NOT EXISTS job_state ON jobs(state,created);
 CREATE TABLE IF NOT EXISTS usage(entry INTEGER PRIMARY KEY, model TEXT, input INTEGER, output INTEGER, cost REAL);
 CREATE TRIGGER IF NOT EXISTS revise AFTER UPDATE OF content ON memories BEGIN UPDATE recall SET content=new.content WHERE rowid=new.id; END;
+CREATE TABLE IF NOT EXISTS skill_index(
+ name TEXT NOT NULL, version INTEGER NOT NULL, description TEXT NOT NULL,
+ category TEXT NOT NULL, release TEXT NOT NULL, source TEXT NOT NULL,
+ PRIMARY KEY(name,version), FOREIGN KEY(name,version) REFERENCES skills(name,version)
+);

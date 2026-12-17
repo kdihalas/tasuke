@@ -13,7 +13,8 @@
     "test": "node --test --test-concurrency=2 tests/*/*.test.ts",
     "check": "tsc --noEmit",
     "build": "node apps/web/build.ts",
-    "verify": "pnpm check && pnpm build && pnpm test"
+    "skills:check": "node packages/skills/check.ts",
+    "verify": "pnpm skills:check && pnpm check && pnpm build && pnpm test"
   },
   "dependencies": {
     "@earendil-works/pi-ai": "1.10.0",

@@ -65,6 +65,34 @@ test(
     ]) {
       await button(name).click();
       await page.getByRole("heading", { name, exact: true }).first().waitFor();
+      if (name === "Skills") {
+        await page.getByLabel("Skill category").selectOption("Cloud");
+        await page.getByLabel("Search skills").fill("kubernetes-debug");
+        await button("View SKILL.md").click();
+        await page
+          .locator("pre")
+          .filter({ hasText: "name: kubernetes-debug" })
+          .waitFor();
+        await page.getByLabel("Skill category").selectOption("");
+        await page.getByLabel("Search skills").fill("test-draft");
+        await page
+          .getByPlaceholder("Skill name, e.g. monthly-report")
+          .fill("test-draft");
+        await page
+          .getByPlaceholder("When should Tasuke use this skill?")
+          .fill("Inspect sample data");
+        await page
+          .getByPlaceholder("Markdown procedure")
+          .fill("Compare row counts.");
+        await button("Save draft").click();
+        await button("View SKILL.md").click();
+        await page
+          .locator("pre")
+          .filter({ hasText: "description: Inspect sample data" })
+          .waitFor();
+        await button("Activate version").click();
+        await page.getByText("Custom · local · active · revision 1").waitFor();
+      }
       if (name === "Memory")
         await page.getByText("Tokyo", { exact: true }).waitFor();
       assert.equal(

@@ -27,12 +27,22 @@ test("skill version activation, rollback and invalid version transaction", () =>
   publish(db, "test", 2);
   assert.throws(() => publish(db, "test", 9));
   assert.equal(
-    db.prepare("SELECT body FROM skills WHERE status='active'").get()?.body,
+    String(
+      db.prepare("SELECT body FROM skills WHERE status='active'").get()?.body,
+    )
+      .trim()
+      .split("\n")
+      .at(-1),
     "two",
   );
   publish(db, "test", 1);
   assert.equal(
-    db.prepare("SELECT body FROM skills WHERE status='active'").get()?.body,
+    String(
+      db.prepare("SELECT body FROM skills WHERE status='active'").get()?.body,
+    )
+      .trim()
+      .split("\n")
+      .at(-1),
     "one",
   );
   db.close();

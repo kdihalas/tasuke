@@ -7,7 +7,7 @@ export const decision = defineSignal({
   version: 1,
   schema: obj({ allow: bool() }),
 });
-const read = new Set(["recall", "read_skill", "job_status", "list_mcp"]);
+const read = new Set(["recall", "job_status", "list_mcp"]);
 const ask = new Set([
   "remember",
   "run_sandbox",
@@ -18,6 +18,7 @@ const ask = new Set([
 export function guard(db: DB, owner: () => number) {
   return hook(ToolTask, {
     async beforeTool(call, api, context) {
+      if (call.name === "list_skills" || call.name === "read_skill") return;
       if (api.conversationId !== owner())
         return { block: "Restricted conversation" };
       if (read.has(call.name)) return;

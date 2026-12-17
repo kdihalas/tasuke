@@ -2,6 +2,10 @@
 
 Tasuke is a self-hosted personal assistant built with TypeScript and Pi Durable. One process owns the journal. The CLI, web dashboard and optional messaging adapters connect to that process. An operator can review actions before they run, inspect saved facts, activate skill revisions and schedule background work.
 
+## Skill library
+
+Browse the [72 built-in skills](skills/README.md) across planning, research, communication, productivity, engineering, delivery, reliability, cloud, data, agent operation, writing and automation. All ship with YAML frontmatter and verification steps. The dashboard supports category filters, full document previews and revision activation. Run `pnpm skills:check` to validate the built-ins and examples.
+
 ## Start locally
 
 Use Node.js 24.12 or newer and pnpm 11.25.0. Provide OPENAI_API_KEY in the daemon environment through a secret manager. Model requests can incur charges. The tests use an offline provider.
@@ -60,11 +64,11 @@ flowchart TD
 | packages/config, observability | Validation, OpenTelemetry spans and activity reporting |
 | kits, skills, migrations, tests | SBX mixins, examples, schema, recovery and end-to-end checks |
 
-The primary conversation serves the CLI, dashboard and Telegram operator's /ask command. Ordinary direct messages have separate histories and no owner tools. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory writes, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
+The primary conversation serves the CLI, dashboard and Telegram operator's /ask command. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory writes, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
 
-The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The prompt includes the eight latest facts and a list of active skill names. FTS5 supports additional recall. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
+The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The prompt includes the eight latest facts and a compact index of active skill names and descriptions. FTS5 supports additional recall. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
 
-The worker pool runs up to three independent Pi conversations for researcher, developer and reviewer profiles. These are model-only roles. Supply source material in the prompt. To execute code, use the primary conversation's approved SBX tool. Scheduled jobs use a unique schedule/time key, coalesce missed intervals into one run and reuse their submission on recovery. Activity counts final response usage observed by the host. Intermediate turns, retries and interrupted waits can make actual costs higher.
+The worker pool runs up to three independent Pi conversations for researcher, developer and reviewer profiles. Workers can search and read bundled procedures. They cannot access private skills, memory or execution tools. Supply source material in the prompt. To execute code, use the primary conversation's approved SBX tool. Scheduled jobs use a unique schedule/time key, coalesce missed intervals into one run and reuse their submission on recovery. Activity counts final response usage observed by the host. Intermediate turns, retries and interrupted waits can make actual costs higher.
 
 ## Optional connections
 
