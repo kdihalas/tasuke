@@ -36,6 +36,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@tasuke/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@tasuke/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
@@ -45,12 +48,18 @@ importers:
 
   apps/server:
     dependencies:
+      '@tasuke/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@tasuke/discord':
         specifier: workspace:*
         version: link:../../packages/channels/discord
       '@tasuke/gateway':
         specifier: workspace:*
         version: link:../../packages/gateway
+      '@tasuke/mcp':
+        specifier: workspace:*
+        version: link:../../packages/mcp
       '@tasuke/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -117,7 +126,11 @@ importers:
         specifier: workspace:*
         version: link:../../runtime
 
-  packages/config: {}
+  packages/config:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
 
   packages/credentials: {}
 

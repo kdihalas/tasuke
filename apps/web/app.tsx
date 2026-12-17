@@ -581,8 +581,8 @@ function App() {
               <h3>Connections</h3>
               <article>Jev · Required for assistant requests</article>
               <p>
-                Configured on the server. Restart the daemon to apply
-                environment changes.
+                Edit config.json on the server and restart the daemon.
+                Environment variables override the file.
               </p>
               {Object.entries(data.integrations).map(([name, on]) => (
                 <article key={name}>
@@ -611,8 +611,8 @@ function App() {
           )}
           {tab === "Sandboxes" && !rows.length && (
             <p>
-              No sandbox runs yet. Enable TASUKE_SBX on a host with Docker
-              Sandboxes.
+              No sandbox runs yet. Set sandbox.enabled to true on a host with
+              Docker Sandboxes.
             </p>
           )}
         </section>

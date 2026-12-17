@@ -1,0 +1,45 @@
+{
+  "server": {
+    "port": 4381,
+    "token": { "env": "TASUKE_TOKEN" }
+  },
+  "cli": { "url": "http://127.0.0.1:4381" },
+  "openai": {
+    "apiKey": { "env": "OPENAI_API_KEY" },
+    "model": "gpt-5-mini"
+  },
+  "jev": { "apiKey": { "env": "TYPESAFE_API_KEY" } },
+  "channels": {
+    "telegram": {
+      "token": { "env": "TASUKE_TELEGRAM_TOKEN" },
+      "users": ["123456789"],
+      "operator": "123456789"
+    },
+    "discord": {
+      "token": { "env": "TASUKE_DISCORD_TOKEN" },
+      "users": ["1234567890123456789"],
+      "operator": "1234567890123456789"
+    },
+    "slack": {
+      "token": { "env": "TASUKE_SLACK_TOKEN" },
+      "appToken": { "env": "TASUKE_SLACK_APP_TOKEN" },
+      "team": "T12345678",
+      "users": ["U12345678"]
+    }
+  },
+  "mcp": {
+    "servers": {
+      "issues": {
+        "url": "https://issues.example.org/mcp",
+        "token": { "env": "ISSUES_MCP_TOKEN" }
+      },
+      "local": { "url": "http://127.0.0.1:8080/mcp" }
+    }
+  },
+  "sandbox": {
+    "enabled": false,
+    "general": "shell",
+    "developer": "shell",
+    "browser": "shell"
+  }
+}

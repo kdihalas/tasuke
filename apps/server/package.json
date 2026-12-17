@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@tasuke/config": "workspace:*",
     "@tasuke/discord": "workspace:*",
     "@tasuke/gateway": "workspace:*",
+    "@tasuke/mcp": "workspace:*",
     "@tasuke/runtime": "workspace:*",
     "@tasuke/scheduler": "workspace:*",
     "@tasuke/slack": "workspace:*",

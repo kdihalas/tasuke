@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -95,6 +95,16 @@ test(
       },
     );
     assert.equal(cli.stdout, answer + "\n");
+    const file = join(dir, "client.json");
+    writeFileSync(file, JSON.stringify({ server: { token }, cli: { url } }), {
+      mode: 0o600,
+    });
+    const fromFile = await promisify(execFile)(
+      process.execPath,
+      ["apps/cli/cli.ts", "question"],
+      { env: { TASUKE_CONFIG: file, TASUKE_REQUEST_ID: "1" }, timeout: 20000 },
+    );
+    assert.equal(fromFile.stdout, cli.stdout);
     assert.match(cli.stderr, /Request ID: 1/);
     assert.equal(fake.state.callCount, 1);
   },

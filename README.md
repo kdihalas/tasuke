@@ -8,21 +8,48 @@ Browse the [72 built-in skills](skills/README.md) across planning, research, com
 
 ## Start locally
 
-Use Node.js 24.12 or newer and pnpm 11.25.0. Set both `TYPESAFE_API_KEY` for Jev and `OPENAI_API_KEY` for chat in the daemon environment through a secret manager. Both services can incur charges. The tests run offline with simulated responses.
+Use Node.js 24.12 or newer and pnpm 11.25.0. OpenAI and Jev requests can incur charges. The tests use simulated providers.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm build
-export TASUKE_TOKEN="$(openssl rand -hex 32)"
+pnpm config:init
+```
+
+Edit `~/.tasuke/config.json`. The starter includes a random operator token, creates the file with mode 0600 and refuses to overwrite an existing file. Replace the two API key references with your keys for a single-file setup, or supply `OPENAI_API_KEY` and `TYPESAFE_API_KEY` through your secret manager. The operator token is the value of `server.token`. Keep it private.
+
+```sh
+pnpm config:check
 pnpm daemon
 ```
 
-Keep the generated token in your secret manager. Open [the dashboard](http://127.0.0.1:4381) and enter the token. The web shell is public on the loopback listener. All data, control and health routes require a Bearer token. The browser keeps it in memory until reload. Every holder has operator access. Keep the daemon off the public internet.
+Open [the dashboard](http://127.0.0.1:4381) and enter the token. The web shell is public on the loopback listener. All data, control and health routes require a Bearer token. The browser keeps it in memory until reload. Every holder has operator access. Keep the daemon off the public internet.
 
 1. In Chat, ask Tasuke to use the remember tool to save a preference. Review the exact proposal under Approvals. Approve once, then search Memory for the fact.
 2. In Tasks, select reviewer and paste a change for review. Inspect its output in Tasks. Jobs use the shared personality, selected role and supplied prompt.
 3. In Skills, add a named Markdown procedure, inspect the draft and activate it. Ask Tasuke to load the skill by name. Activating an older version rolls back.
 4. In Schedules, enter a five-field cron expression such as `0 8 * * 1-5` and a time zone such as `Asia/Tokyo`. Completed runs appear under Tasks.
+
+### Configuration
+
+[config.example.json](config.example.json) shows every integration. Start with the generated file and copy only the sections you use. For example, a single local file can contain the following settings. Keep the generated token and replace the example credentials.
+
+```json
+{
+  "server": { "port": 4381, "token": "REPLACE_WITH_THE_GENERATED_TOKEN" },
+  "cli": { "url": "http://127.0.0.1:4381" },
+  "openai": { "apiKey": "YOUR_OPENAI_KEY", "model": "gpt-5-mini" },
+  "jev": { "apiKey": "YOUR_TYPESAFE_KEY" },
+  "sandbox": { "enabled": false }
+}
+```
+
+- The daemon and CLI read `~/.tasuke/config.json` or `$TASUKE_HOME/config.json`. Set `TASUKE_CONFIG` to choose another file. Explicit paths must exist except during initialization. Tasuke never searches the current repository for configuration.
+- Set `dataDir` for journal, database and identity storage. Relative paths resolve from the configuration file's directory. Existing `TASUKE_HOME` takes precedence.
+- Secrets accept a literal string or an object such as `{"env":"MY_PRIVATE_KEY"}`. Inline secrets are plaintext. Keep the file private and out of version control. Channel IDs must be strings, including numeric Discord and Telegram IDs.
+- Existing environment variables override the corresponding fields. `TASUKE_MCP_SERVERS` replaces the complete named server map. Environment-only deployments continue working without a config file.
+- Run `pnpm config:check` to validate the effective daemon settings locally. It checks configuration and secret presence without calling the providers. Restart the daemon to apply changes.
+- Omit `cli.url` to run a standalone CLI. A remote CLI needs only the URL and operator token. Keep `TASUKE_REQUEST_ID` per invocation because reusing it returns an earlier submission.
 
 ### Identity
 
@@ -35,14 +62,14 @@ The files are stored locally in plain text. Anyone with the operator token can r
 
 ### CLI
 
-With the daemon running, set the same TASUKE_TOKEN on the client. To access a remote host, first forward its loopback port using `ssh -NT -L 127.0.0.1:4381:127.0.0.1:4381 user@host`.
+With the daemon running, use `cli.url` and the matching `server.token` in your client configuration, or use environment overrides. To access a remote host, first forward its loopback port using `ssh -NT -L 127.0.0.1:4381:127.0.0.1:4381 user@host`.
 
 ```sh
 export TASUKE_URL=http://127.0.0.1:4381
 pnpm start "Summarize what you remember about my project."
 ```
 
-Without TASUKE_URL, the CLI opens the local journal itself and requires both TYPESAFE_API_KEY and OPENAI_API_KEY. Remote clients only need the daemon URL and token. Stop the daemon first. A local interactive terminal prompts for approval. Noninteractive local execution denies gated actions. Scheduled and delegated jobs run when the daemon is active. With the remote CLI, approve in the dashboard or via the designated Telegram operator.
+Without `cli.url` or `TASUKE_URL`, the CLI opens the local journal itself and requires both provider keys. Remote clients only need the daemon URL and token. Stop the daemon first. A local interactive terminal prompts for approval. Noninteractive local execution denies gated actions. Scheduled and delegated jobs run when the daemon is active. With the remote CLI, approve in the dashboard or via the designated Telegram operator.
 
 On disconnect retry the same prompt with the printed ID in TASUKE_REQUEST_ID. The original submission wins even if the prompt changes. After a crash restart with the same data directory. Retried provider calls can incur additional charges.
 
@@ -110,7 +137,7 @@ Use **delegate** for asynchronous work that should appear under Tasks. The assis
 
 ## Optional connections
 
-Set only the variables you need and restart the daemon. Never commit tokens. Connections can send prompts or tool arguments to third parties.
+Use the corresponding sections from [config.example.json](config.example.json) or these environment overrides and restart the daemon. Never commit tokens. Connections can send prompts or tool arguments to third parties.
 
 | Variable | Purpose |
 | --- | --- |
@@ -130,17 +157,21 @@ Set only the variables you need and restart the daemon. Never commit tokens. Con
 
 ### MCP servers
 
-Configure one or more named servers on the daemon or standalone CLI host. Replace the example URLs and supply the referenced credentials through your secret manager.
+Add the following section to your JSON file. Replace the sample URLs and set the referenced credentials.
 
-```sh
-export TASUKE_MCP_SERVERS='{
-  "issues": {"url":"https://issues.example.org/mcp","tokenEnv":"ISSUES_MCP_TOKEN"},
-  "metrics": {"url":"https://metrics.example.org/mcp","tokenEnv":"METRICS_MCP_TOKEN"},
-  "local": {"url":"http://127.0.0.1:8080/mcp"}
-}'
+```json
+{
+  "mcp": {
+    "servers": {
+      "issues": { "url": "https://issues.example.org/mcp", "token": { "env": "ISSUES_MCP_TOKEN" } },
+      "metrics": { "url": "https://metrics.example.org/mcp", "token": { "env": "METRICS_MCP_TOKEN" } },
+      "local": { "url": "http://127.0.0.1:8080/mcp" }
+    }
+  }
+}
 ```
 
-Names start with a lowercase ASCII letter and may contain lowercase letters, digits, hyphens and underscores up to 63 characters. Use HTTPS for remote endpoints. Plain HTTP is permitted only at `127.0.0.1`. Omit `tokenEnv` for unauthenticated servers. Keep credentials out of URLs and the JSON. Invalid endpoints and missing referenced tokens prevent startup. If `TASUKE_MCP_URL` is set, leave `default` out of the JSON.
+Names start with a lowercase ASCII letter and may contain lowercase letters, digits, hyphens and underscores up to 63 characters. Use HTTPS for remote endpoints. Plain HTTP is permitted only at `127.0.0.1`. Omit `token` for unauthenticated servers. The legacy `tokenEnv` field also works. The environment variable form accepts only `url` and optional `tokenEnv`. Keep credentials out of URLs. Invalid endpoints and missing referenced tokens prevent startup. If `TASUKE_MCP_URL` is set, leave `default` out of the JSON.
 
 Restart the daemon after changing registration or credentials. **Settings → MCP servers** lists configured names. To check connectivity, ask the primary assistant “List the tools on metrics” or “Show me the tools on all registered MCP servers.” Discovery runs concurrently, reports failures per server and supports filtering by name for large catalogs.
 

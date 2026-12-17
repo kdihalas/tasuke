@@ -1,3 +1,4 @@
+import { loadConfig } from "@tasuke/config/file.ts";
 import { promptApprovals } from "./approvals.ts";
 import { randomUUID } from "node:crypto";
 import { localAssistant } from "@tasuke/runtime/local.ts";
@@ -8,6 +9,7 @@ async function main() {
     console.log('Usage: pnpm start "Your question"');
     return;
   }
+  loadConfig(process.env, true);
   const requestId = process.env.TASUKE_REQUEST_ID || randomUUID();
   console.error("Request ID:", requestId);
   if (process.env.TASUKE_URL) {

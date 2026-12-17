@@ -2,11 +2,10 @@ import { workers } from "@tasuke/scheduler/index.ts";
 import { join } from "node:path";
 import { dataHome, localAssistant } from "@tasuke/runtime/local.ts";
 import { server } from "./server.ts";
-import { telegram, telegramConfig } from "@tasuke/telegram/telegram.ts";
+import { telegram } from "@tasuke/telegram/telegram.ts";
 
-const token = process.env.TASUKE_TOKEN;
-if (!token) throw new Error("Set TASUKE_TOKEN before starting the daemon");
-const config = telegramConfig(process.env);
+import { serverConfig } from "./config.ts";
+const { token, port, telegram: config } = serverConfig();
 const assistant = await localAssistant();
 const app = server(assistant, token);
 try {
@@ -40,7 +39,7 @@ try {
   });
   const address = await app.listen({
     host: "127.0.0.1",
-    port: Number(process.env.TASUKE_PORT ?? 4381),
+    port,
   });
   pool = workers(assistant.db, assistant);
   polling = gateway?.run(controller.signal);
