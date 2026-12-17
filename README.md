@@ -24,11 +24,44 @@ TASUKE_REQUEST_ID=example-001 pnpm start "Tell me about Ueno."
 
 Only reuse an ID for the same request. An interrupted provider call may be repeated and charged again. Tests use Pi's offline faux provider and temporary SQLite journals, including a subprocess that exits during generation.
 
+## Remote CLI
+
+The daemon owns one conversation shared by all clients. Anyone with the token can access that conversation and spend the provider budget. Use this for one trusted user. Run the server on a host with OPENAI_API_KEY configured, and store the generated token securely for the client.
+
+```sh
+export TASUKE_TOKEN="$(openssl rand -hex 32)"
+pnpm daemon
+```
+
+The server listens on 127.0.0.1 port 4381 by default. Override the port with TASUKE_PORT. Keep it on loopback. From a second machine, run an SSH tunnel in a separate terminal, replacing user@host with your SSH destination.
+
+```sh
+ssh -NT -L 127.0.0.1:4381:127.0.0.1:4381 user@host
+```
+
+From the client checkout with dependencies installed, set TASUKE_TOKEN to the same value through your secret manager. The client needs no model key. Skip the SSH tunnel when testing on the same machine.
+
+```sh
+export TASUKE_URL=http://127.0.0.1:4381
+pnpm start "What is my project called?"
+```
+
+On disconnect the daemon continues working. To reconnect, repeat the same command with TASUKE_REQUEST_ID set to the printed ID. The ID identifies the original submission even if the text changes. A retry receives the latest available text, then new snapshots. Short responses may arrive in one event. After a daemon crash, restart with the same TASUKE_HOME to resume pending work.
+
+## HTTP contract
+
+All routes require a Bearer token. Use GET /health to check availability. POST /v1/ask accepts a JSON body up to 64 KiB.
+
+```json
+{"requestId":"example-001","content":"Tell me about Ueno."}
+```
+
+The SSE stream carries JSON strings. The request event confirms durable admission. Each partial replaces the current text. The done event contains the complete answer. An error event indicates failure even if the stream opened with HTTP 200. Clients reconnect by repeating the POST. There is no separate replay log.
+
 ## Architecture and next steps
 
-The CLI calls src/runtime.ts, which opens Pi Durable, registers the provider, resumes work and reads committed assistant entries. No shell tools or filesystem access are granted to the model.
+The standalone CLI and daemon share src/runtime.ts and use an exclusive SQLite lock in the data directory. Pi Durable owns submissions, deduplication, generation and recovery. The HTTP server watches committed state filtered by submission ID. Disconnecting cancels only the client's wait. The model has no filesystem or shell tools.
 
-1. Move harness ownership to a single Fastify daemon. Verify two CLI clients can reconnect to the same submission without duplicate work.
-2. Add authenticated Telegram routing and approval gates. Verify approvals survive a restart and cannot cross identities.
-3. Route coding tools through Docker SBX with per-project workspaces. Keep credentials and journals on the host. Verify workspace recovery before retrying writes.
-4. Add searchable memory, reviewed skills and scheduled tasks in a separate application database.
+1. Add authenticated Telegram routing and approval gates. Verify approvals survive a restart and cannot cross identities.
+2. Route coding tools through Docker SBX with per-project workspaces. Keep credentials and journals on the host. Verify workspace recovery before retrying writes.
+3. Add searchable memory, reviewed skills and scheduled tasks in a separate application database.
