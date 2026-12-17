@@ -114,7 +114,7 @@ export function extension(db: DB, owner: () => number, identity: Identity) {
     defineTool({
       name: "schedule_briefing",
       description:
-        "Propose a recurring briefing only on explicit request. Confirm a known IANA time zone, a five-field cron expression, and a self-contained prompt. Each run costs model usage. Planner has no private history, live data or external tools. Return schedule ID and mention /briefings on for Telegram delivery.",
+        "Propose a recurring briefing only on explicit request. Confirm a known IANA time zone, a five-field cron expression, and a self-contained prompt. Each run costs model usage. Planner has no private history, live data or external tools. Return schedule ID and mention /briefings on for Telegram or !briefings on for Discord delivery.",
       parameters: obj({ prompt: str(), pattern: str(), zone: str() }),
       async execute({ prompt, pattern, zone }, api) {
         return result(

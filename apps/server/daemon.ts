@@ -19,7 +19,9 @@ try {
   try {
     if (process.env.TASUKE_DISCORD_TOKEN)
       stops.push(
-        await (await import("@tasuke/discord/index.ts")).discord(assistant),
+        await (
+          await import("@tasuke/discord/index.ts")
+        ).discord(assistant, join(dataHome(), "discord.sqlite")),
       );
     if (process.env.TASUKE_SLACK_TOKEN)
       stops.push(

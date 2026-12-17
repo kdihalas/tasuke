@@ -29,7 +29,7 @@ Keep the generated token in your secret manager. Open [the dashboard](http://127
 On startup Tasuke creates missing identity files in `~/.tasuke` (or `TASUKE_HOME`). Existing lowercase `soul.md` and `user.md` work when the uppercase names are absent. Edit them on disk or in **Settings → Identity**. Changes take effect on the next model request. Each file supports up to 16 KiB of Markdown.
 
 - [SOUL.md](packages/agents/templates/SOUL.md) defines the voice and judgment shared by the primary assistant, channel conversations and specialists. Keep personal information out of it.
-- [USER.md](packages/agents/templates/USER.md) starts blank apart from comments. Replace them with plain text such as “Start with a recommendation and show the tradeoffs in a table.” The primary conversation includes this profile on every request, including the Telegram operator’s default chat and `/ask`. Isolated channel chats and specialists do not load it. Review briefs for sensitive details before approving them.
+- [USER.md](packages/agents/templates/USER.md) starts blank apart from comments. Replace them with plain text such as “Start with a recommendation and show the tradeoffs in a table.” The primary conversation includes this profile on every request, including the default operator chats on Discord and Telegram and their `/ask` requests. Isolated channel chats and specialists do not load it. Review briefs for sensitive details before approving them.
 
 The files are stored locally in plain text. Anyone with the operator token can read and edit both. The model provider receives the applicable content and replies may repeat it. Keep secrets out of both files. Neither file grants permissions. Saving or forgetting a fact in SQLite memory leaves these documents unchanged.
 
@@ -67,13 +67,13 @@ flowchart TD
 | --- | --- |
 | apps/server, apps/web, apps/cli | Daemon, React dashboard, terminal client |
 | packages/runtime, agents, tools, permissions | Pi harness, profiles, tool declarations and durable approval signals |
-| packages/gateway, channels | HTTP controls, streaming client, direct messages and Telegram operator queue |
+| packages/gateway, channels | HTTP controls, streaming client, direct messages and shared Discord and Telegram operator queues |
 | packages/database, memory, skills, scheduler | SQLite migrations, FTS5, versioned Markdown and cron jobs |
 | packages/sandbox/sbx, mcp, credentials | Isolated commands, MCP client and process environment filtering |
 | packages/config, observability | Validation, OpenTelemetry spans and activity reporting |
 | kits, skills, migrations, tests | SBX mixins, examples, schema, recovery and end-to-end checks |
 
-The primary conversation serves the CLI, dashboard and Telegram operator's default chat. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory and identity writes, recurring briefings, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
+The CLI, dashboard and default operator chats on Discord and Telegram share the primary conversation. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory and identity writes, recurring briefings, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
 
 The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The assistant retrieves up to four matching saved facts with FTS5. Use recall for additional searches. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
 
@@ -107,6 +107,7 @@ Set only the variables you need and restart the daemon. Never commit tokens. Con
 | TASUKE_TELEGRAM_TOKEN, TASUKE_TELEGRAM_USERS | Dedicated bot token and comma-separated numeric user IDs, no spaces |
 | TASUKE_TELEGRAM_OPERATOR | One allowed ID with full access to the primary conversation, task results and approvals |
 | TASUKE_DISCORD_TOKEN, TASUKE_DISCORD_USERS | Discord bot token and comma-separated user IDs for direct messages |
+| TASUKE_DISCORD_OPERATOR | One allowed numeric Discord user ID with access to the primary conversation, job results and approvals |
 | TASUKE_SLACK_TOKEN, TASUKE_SLACK_APP_TOKEN | Slack bot token and Socket Mode app token |
 | TASUKE_SLACK_TEAM, TASUKE_SLACK_USERS | One Slack team ID and comma-separated allowed user IDs |
 | TASUKE_MCP_URL, TASUKE_MCP_TOKEN | One trusted Streamable HTTP endpoint and optional bearer credential. Use HTTPS or loopback at 127.0.0.1 |
@@ -115,9 +116,23 @@ Set only the variables you need and restart the daemon. Never commit tokens. Con
 
 ### Messaging
 
+#### Discord
+
+Use a dedicated bot that can receive direct messages. Configure the daemon with `TASUKE_DISCORD_TOKEN` from your secret manager and set `TASUKE_DISCORD_USERS` to a comma-separated list of numeric Discord user IDs. For owner access, set `TASUKE_DISCORD_OPERATOR` to your own ID from that list. Restart the daemon and DM the bot `!help`. Leave the operator unset for isolated text chats only. Server channels, group chats, bot messages and unknown users are ignored.
+
+Send normal text to continue the primary conversation. All commands in the table below work as typed messages with either `!` or `/`. No slash-command registration is required. Try `!session study` to isolate a topic, `!main` to return, or `!briefings on` to receive scheduled results. Non-operator users can send text, request help and start a fresh chat with `!new`.
+
+The owner can attach one Ogg recording, JPEG or supported text document per message using the limits below. The accompanying text is a caption. Keep the DM available until the attachment is read. Tasuke fetches it again by message and attachment ID before downloading. Replies update in place when possible. Long replies split into multiple messages. Use the buttons to approve, deny, cancel or view a result.
+
+When both channels are enabled, designate only your own accounts. Each configured operator receives approval details and job status from the shared assistant. A decision on either channel resolves the request once. Named sessions and briefing preferences are separate per channel. Discord persists queued owner work in `discord.sqlite`. Messages sent while disconnected can be missed and a crash during delivery can repeat a reply.
+
+#### Telegram
+
 Create a dedicated bot with [BotFather](https://t.me/BotFather). Set the three Telegram variables above and restart the daemon. Use no webhook or competing polling consumer. Send `/start` in a private chat. Only allowlisted numeric accounts are accepted. Other allowed users have isolated text conversations with built-in skill readers and can use `/new`.
 
 **Upgrade note for operators** — Plain messages from the designated operator now go straight to the primary assistant, including queued updates. This shares history, tools and USER.md with web and CLI. Set the operator only to your own trusted account. For an isolated topic, send `/session study` first. Messages keep the session chosen when queued, even after switching chats or restarting. Operator controls and notifications remain global.
+
+#### Shared owner commands
 
 | Owner action | What happens |
 |---|---|
@@ -137,7 +152,9 @@ The operator can send Ogg voice notes and JPEG photos up to 5 MiB or UTF-8 text 
 
 Telegram receives previews, answers, job status and approval details from the connected daemon. Ordinary replies checkpoint chunks. A crash between sending and saving a checkpoint may repeat a message. Operator replies can retry as whole messages. A slow ordinary conversation may delay polling.
 
-For Slack enable Socket Mode and direct message events for your app. For Discord configure a bot that accepts DMs. Both adapters support /new. Delivery for Slack and Discord is best effort. These credentials do not grant access to owner controls.
+#### Slack
+
+Enable Socket Mode and direct message events for your app. Slack supports isolated direct messages and `/new`. Delivery is best effort. Slack credentials do not grant access to owner controls.
 
 ### Docker Sandboxes
 
@@ -159,7 +176,7 @@ CHROMIUM_PATH=/path/to/chromium pnpm verify
 
 Verification runs TypeScript checks, the web build and Node tests. Browser testing skips without a Chromium binary. The SBX smoke test is opt-in. The other tests need no external credentials. They cover abrupt interruption, duplicate submissions, approval recovery, routing, scheduler recovery, FTS edits, skill rollback, a local MCP service and simulated sandbox execution.
 
-The daemon stores unencrypted private data. Restrict access to TASUKE_HOME. Back up the whole directory while the daemon is stopped, including session.sqlite, session.sqlite.app.sqlite and telegram.sqlite. Restore them together. The database package applies idempotent migrations. An exclusive SQLite lock protects against a second local writer. Keep a backup before upgrading experimental Pi dependencies.
+The daemon stores unencrypted private data. Restrict access to TASUKE_HOME. Back up the whole directory while the daemon is stopped, including session.sqlite, session.sqlite.app.sqlite, telegram.sqlite and discord.sqlite. Restore them together. The database package applies idempotent migrations. An exclusive SQLite lock protects against a second local writer. Keep a backup before upgrading experimental Pi dependencies.
 
 The operator API exposes GET /health, GET /v1/state, POST /v1/control and POST /v1/ask. Use JSON bodies. The ask route takes content and requestId. Stream events are request, partial, done and error. Each partial is a replacement snapshot. Reconnect by repeating the POST with the original ID. See packages/gateway/control.ts for the control actions.
 

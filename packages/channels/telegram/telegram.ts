@@ -1,5 +1,5 @@
 import { mediaReader, type Media } from "./media.ts";
-import { operator } from "./operator.ts";
+import { operator, ownerHelp, splitReply } from "@tasuke/gateway/operator.ts";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { openAssistant } from "@tasuke/runtime/runtime.ts";
@@ -88,19 +88,7 @@ export function transport(token: string, http = fetch) {
   };
 }
 
-export function splitReply(text: string) {
-  const parts: string[] = [];
-  let part = "";
-  for (const char of text) {
-    if (part.length + char.length > 4000) {
-      parts.push(part);
-      part = "";
-    }
-    part += char;
-  }
-  if (part) parts.push(part);
-  return parts.filter((s) => s.trim());
-}
+export { splitReply };
 
 // One serial consumer owns the cursor and the current multipart reply for this bot.
 export function telegram(
@@ -124,7 +112,7 @@ export function telegram(
           async (text, signal, buttons, edit) => {
             const parts = splitReply(text);
             for (const [index, part] of parts.entries()) {
-              const message_id = index === 0 ? edit : undefined;
+              const message_id = index === 0 && edit ? Number(edit) : undefined;
               await call(
                 message_id ? "editMessageText" : "sendMessage",
                 {
@@ -222,7 +210,7 @@ export function telegram(
     if (text === "/start" || text === "/help") {
       answer =
         user === admin && control
-          ? "Tasuke 助け · Owner\nSend text, voice, a photo or a text file. Your default chat shares memory and tools with web and CLI.\n/main · return to primary\n/new · isolated chat\n/session name · open isolated chat\n/sessions · list chats\n/ask text · ask primary once\n/tasks · recent work\n/result ID · view result\n/cancel ID · stop job\n/approvals · pending actions\n/approve ID or /deny ID\n/schedules · list recurring jobs\n/unschedule ID · stop future runs\n/briefings on or off · scheduled results\n/consolidate · suggest a profile preference from saved facts"
+          ? ownerHelp
           : "Tasuke 助け — Send a text message to ask a question. Use /new for a fresh conversation.";
     } else if (user === admin && control) {
       if (!text) {
