@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "strict": true, "noEmit": true, "target": "ES2024",
+    "module": "NodeNext", "allowImportingTsExtensions": true,
+    "skipLibCheck": true, "erasableSyntaxOnly": true
+  },
+  "include": ["src", "test"]
+}
