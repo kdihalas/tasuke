@@ -1,3 +1,4 @@
+import { mcpServers } from "@tasuke/mcp/index.ts";
 import {
   jev,
   routing,
@@ -32,6 +33,7 @@ export async function openAssistant(
   options?: JevOptions,
 ) {
   const decide = jev(options);
+  const servers = mcpServers();
   const identity = identityStore(dirname(path));
   const db = database(path + ".app.sqlite");
   seed(db);
@@ -44,7 +46,7 @@ export async function openAssistant(
   const registry = createRegistry();
   let owner = -1;
   const router = routing(db, decide);
-  const assistantTools = extension(db, () => owner, identity, router);
+  const assistantTools = extension(db, () => owner, identity, router, servers);
   registry.install(assistantTools);
   const readers = assistantTools.tools!.filter(
     (t) => t.name === "read_skill" || t.name === "list_skills",
@@ -79,6 +81,7 @@ export async function openAssistant(
     harness.resume();
     return {
       routingError: unavailable,
+      mcpNames: servers.names,
       db,
       identity,
       async decide(id: string, allow: boolean, actor: string) {

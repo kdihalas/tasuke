@@ -18,7 +18,11 @@ const ask = new Set([
   "consult",
   "propose_skill",
 ]);
-export function guard(db: DB, owner: () => number) {
+export function guard(
+  db: DB,
+  owner: () => number,
+  mcpBinding: (server: unknown) => string | undefined,
+) {
   return hook(ToolTask, {
     async beforeTool(call, api, context) {
       if (call.name === "list_skills" || call.name === "read_skill") return;
@@ -26,6 +30,12 @@ export function guard(db: DB, owner: () => number) {
         return { block: "Restricted conversation" };
       if (read.has(call.name)) return;
       if (!ask.has(call.name)) return { block: "No policy for tool" };
+      const target =
+        call.name === "call_mcp"
+          ? mcpBinding((call.arguments as { server?: unknown })?.server)
+          : null;
+      if (target === undefined)
+        return { block: "Specify a configured MCP server from list_mcp" };
       const args = JSON.stringify(call.arguments);
       const id = createHash("sha256")
         .update(
@@ -34,7 +44,7 @@ export function guard(db: DB, owner: () => number) {
             api.taskId,
             call.name,
             args,
-            call.name === "call_mcp" ? process.env.TASUKE_MCP_URL : null,
+            target,
             call.name === "run_sandbox"
               ? ["general", "developer", "browser"].map(
                   (k) => process.env["TASUKE_SBX_" + k.toUpperCase()],

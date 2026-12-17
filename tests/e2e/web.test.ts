@@ -25,6 +25,18 @@ test(
       }),
       reply("Saved successfully"),
     ]);
+    const oldEnv = process.env;
+    process.env = {
+      ...oldEnv,
+      TASUKE_MCP_URL: "",
+      TASUKE_MCP_SERVERS: JSON.stringify({
+        issues: { url: "https://issues.example.org/mcp" },
+        metrics: { url: "https://metrics.example.org/mcp" },
+      }),
+    };
+    t.after(() => {
+      process.env = oldEnv;
+    });
     const assistant = await openAssistant(join(dir, "test"), fake.provider, {
       provider: "test",
       modelId: "test",
@@ -73,6 +85,8 @@ test(
           .waitFor();
       }
       if (name === "Settings") {
+        await page.getByText("issues", { exact: true }).waitFor();
+        await page.getByText("metrics", { exact: true }).waitFor();
         await button("Edit USER.md").click();
         await page.getByLabel("USER.md").fill("Use metric units.");
         await button("Save USER.md").click();

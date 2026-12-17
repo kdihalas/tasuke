@@ -40,12 +40,13 @@ export async function snapshot(a: Assistant, q = "") {
     usage: all(
       "SELECT model,sum(input) as input,sum(output) as output,sum(cost) as cost FROM usage GROUP BY model",
     ),
+    mcpServers: a.mcpNames.map((name) => ({ name })),
     integrations: {
       Telegram: !!process.env.TASUKE_TELEGRAM_TOKEN,
       Discord: !!process.env.TASUKE_DISCORD_TOKEN,
       Slack: !!process.env.TASUKE_SLACK_TOKEN,
       SBX: enabled("TASUKE_SBX"),
-      MCP: !!process.env.TASUKE_MCP_URL,
+      MCP: a.mcpNames.length > 0,
     },
   };
 }

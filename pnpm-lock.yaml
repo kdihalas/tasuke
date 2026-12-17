@@ -213,6 +213,9 @@ importers:
       '@tasuke/decisions':
         specifier: workspace:*
         version: link:../decisions
+      '@tasuke/mcp':
+        specifier: workspace:*
+        version: link:../mcp
       '@tasuke/observability':
         specifier: workspace:*
         version: link:../observability

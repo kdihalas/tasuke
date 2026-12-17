@@ -589,6 +589,14 @@ function App() {
                   {name} · {on ? "Configured" : "Disabled"}
                 </article>
               ))}
+              {data.mcpServers.length > 0 && (
+                <>
+                  <h3>MCP servers</h3>
+                  {data.mcpServers.map(({ name }) => (
+                    <article key={name}>{name}</article>
+                  ))}
+                </>
+              )}
               <h3>Agent profiles</h3>
               {Object.entries(data.profiles).map(([name, body]) => (
                 <article key={name}>

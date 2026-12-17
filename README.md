@@ -123,9 +123,28 @@ Set only the variables you need and restart the daemon. Never commit tokens. Con
 | TASUKE_DISCORD_OPERATOR | One allowed numeric Discord user ID with access to the primary conversation, job results and approvals |
 | TASUKE_SLACK_TOKEN, TASUKE_SLACK_APP_TOKEN | Slack bot token and Socket Mode app token |
 | TASUKE_SLACK_TEAM, TASUKE_SLACK_USERS | One Slack team ID and comma-separated allowed user IDs |
-| TASUKE_MCP_URL, TASUKE_MCP_TOKEN | One trusted Streamable HTTP endpoint and optional bearer credential. Use HTTPS or loopback at 127.0.0.1 |
+| TASUKE_MCP_SERVERS | JSON object mapping names to trusted Streamable HTTP endpoints and optional bearer token environment variable names |
+| TASUKE_MCP_URL, TASUKE_MCP_TOKEN | Original single endpoint and optional bearer credential, registered as `default` |
 | TASUKE_SBX | Set to 1 to offer Docker Sandboxes execution |
 | TASUKE_SBX_GENERAL, TASUKE_SBX_DEVELOPER, TASUKE_SBX_BROWSER | Operator-provided base kit references, each defaulting to shell |
+
+### MCP servers
+
+Configure one or more named servers on the daemon or standalone CLI host. Replace the example URLs and supply the referenced credentials through your secret manager.
+
+```sh
+export TASUKE_MCP_SERVERS='{
+  "issues": {"url":"https://issues.example.org/mcp","tokenEnv":"ISSUES_MCP_TOKEN"},
+  "metrics": {"url":"https://metrics.example.org/mcp","tokenEnv":"METRICS_MCP_TOKEN"},
+  "local": {"url":"http://127.0.0.1:8080/mcp"}
+}'
+```
+
+Names start with a lowercase ASCII letter and may contain lowercase letters, digits, hyphens and underscores up to 63 characters. Use HTTPS for remote endpoints. Plain HTTP is permitted only at `127.0.0.1`. Omit `tokenEnv` for unauthenticated servers. Keep credentials out of URLs and the JSON. Invalid endpoints and missing referenced tokens prevent startup. If `TASUKE_MCP_URL` is set, leave `default` out of the JSON.
+
+Restart the daemon after changing registration or credentials. **Settings → MCP servers** lists configured names. To check connectivity, ask the primary assistant “List the tools on metrics” or “Show me the tools on all registered MCP servers.” Discovery runs concurrently, reports failures per server and supports filtering by name for large catalogs.
+
+The primary assistant calls `list_mcp` with an optional `server`. It calls `call_mcp` with `server`, `name` and a JSON object encoded in `args`. Only the original single-endpoint setup accepts an omitted server for calls. Each call requires approval. Review the server name, tool and arguments together. Changing the endpoint URL or token variable name invalidates the previous authorization for that target. Isolated chats and workers have no MCP access.
 
 ### Messaging
 
