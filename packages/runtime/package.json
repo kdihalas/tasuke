@@ -8,6 +8,7 @@
     "@earendil-works/pi-durable": "1.10.0",
     "@tasuke/agents": "workspace:*",
     "@tasuke/database": "workspace:*",
+    "@tasuke/decisions": "workspace:*",
     "@tasuke/observability": "workspace:*",
     "@tasuke/permissions": "workspace:*",
     "@tasuke/skills": "workspace:*",

@@ -7,7 +7,7 @@ import {
   fauxProvider,
   fauxAssistantMessage,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import {
   telegram,
   telegramConfig,

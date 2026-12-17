@@ -13,7 +13,7 @@ import {
   fauxProvider,
   fauxAssistantMessage as reply,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import { server } from "../../apps/server/server.ts";
 import { identityStore } from "../../packages/agents/identity.ts";
 

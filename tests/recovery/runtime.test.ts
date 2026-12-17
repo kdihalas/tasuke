@@ -7,7 +7,7 @@ import {
   fauxProvider,
   fauxAssistantMessage,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 
 test("a retry reuses the answer across restarts and a follow-up sees history", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "tasuke-"));
@@ -60,13 +60,29 @@ test(
     assert.equal(child.status, 42, child.stderr.toString());
     const fake = fauxProvider({ provider: "test", models: [{ id: "local" }] });
     fake.setResponses([fauxAssistantMessage("recovered")]);
-    const assistant = await openAssistant(path, fake.provider, {
-      provider: "test",
-      modelId: "local",
-    });
+    const { openAssistant: resume } = await import(
+      "../../packages/runtime/runtime.ts"
+    );
+    let routingCalls = 0;
+    const assistant = await resume(
+      path,
+      fake.provider,
+      {
+        provider: "test",
+        modelId: "local",
+      },
+      {
+        apiKey: "offline",
+        http: async () => {
+          routingCalls++;
+          throw Error("Expected cached route");
+        },
+      },
+    );
     try {
       assert.equal(await assistant.ask("recover me", "crash"), "recovered");
       assert.equal(fake.state.callCount, 1);
+      assert.equal(routingCalls, 0);
     } finally {
       await assistant.close();
     }

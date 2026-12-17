@@ -152,8 +152,13 @@ export function server(
           admitted: () => send("request", requestId),
         });
         send("done", answer);
-      } catch {
-        send("error", "Assistant request failed");
+      } catch (error) {
+        send(
+          "error",
+          error instanceof Error && error.message === assistant.routingError
+            ? assistant.routingError
+            : "Assistant request failed",
+        );
       } finally {
         clearInterval(timer);
         res.end();

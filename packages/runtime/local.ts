@@ -9,6 +9,8 @@ export const dataHome = () =>
   process.env.TASUKE_HOME || join(homedir(), ".tasuke");
 export async function localAssistant() {
   if (!process.env.OPENAI_API_KEY) throw new Error("Set OPENAI_API_KEY first");
+  if (!process.env.TYPESAFE_API_KEY?.trim())
+    throw Error("Set TYPESAFE_API_KEY for mandatory Jev routing");
   const home = dataHome();
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const lock = new DatabaseSync(join(home, "owner.sqlite"));

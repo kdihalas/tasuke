@@ -1,3 +1,4 @@
+import type { Routing } from "@tasuke/decisions/index.ts";
 import type { Identity } from "@tasuke/agents/identity.ts";
 import { guidance, coordinator, profiles } from "@tasuke/agents/index.ts";
 import { contextualize } from "./context.ts";
@@ -27,7 +28,12 @@ function result(value: unknown) {
     ],
   };
 }
-export function extension(db: DB, owner: () => number, identity: Identity) {
+export function extension(
+  db: DB,
+  owner: () => number,
+  identity: Identity,
+  router: Routing,
+) {
   const tools: ToolRegistration[] = [
     defineTool({
       name: "append_identity",
@@ -201,7 +207,7 @@ export function extension(db: DB, owner: () => number, identity: Identity) {
   return defineExtension({
     name: "tasuke",
     tools,
-    hooks: [guard(db, owner), contextualize(db, owner, identity)],
+    hooks: [guard(db, owner), contextualize(db, owner, identity, router)],
     sections: [
       section("soul", () => identity.prompt("SOUL.md") || undefined),
       section("tasuke", (input) =>

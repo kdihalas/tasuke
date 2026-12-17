@@ -1,3 +1,9 @@
+import {
+  jev,
+  routing,
+  unavailable,
+  type JevOptions,
+} from "@tasuke/decisions/index.ts";
 import { identityStore } from "@tasuke/agents/identity.ts";
 import { dirname } from "node:path";
 import { database } from "@tasuke/database/index.ts";
@@ -23,7 +29,9 @@ export async function openAssistant(
   path: string,
   provider: Provider,
   model: { provider: string; modelId: string },
+  options?: JevOptions,
 ) {
+  const decide = jev(options);
   const identity = identityStore(dirname(path));
   const db = database(path + ".app.sqlite");
   seed(db);
@@ -35,7 +43,8 @@ export async function openAssistant(
   ).run();
   const registry = createRegistry();
   let owner = -1;
-  const assistantTools = extension(db, () => owner, identity);
+  const router = routing(db, decide);
+  const assistantTools = extension(db, () => owner, identity, router);
   registry.install(assistantTools);
   const readers = assistantTools.tools!.filter(
     (t) => t.name === "read_skill" || t.name === "list_skills",
@@ -43,6 +52,24 @@ export async function openAssistant(
   const configured = new Set<number>();
   const models = createModels();
   models.setProvider(provider);
+  // Pi Durable 1.10 reports beforeRequest failures and continues. Guard the
+  // generation dispatch using a one-use object identity, never prompt text.
+  // Internal journal compaction uses completeSimple without generation hooks.
+  const dispatch = models.streamSimple.bind(models);
+  models.completeSimple = (model, context, options) =>
+    dispatch(model, context, options).result();
+  models.streamSimple = (model, context, options) => {
+    const latest = context.messages.findLast((m) => m.role === "user");
+    if (latest && router.allowed.delete(latest))
+      return dispatch(model, context, options);
+    // Pi converts request setup failures into terminal stream errors.
+    return dispatch(model, context, {
+      ...options,
+      transformHeaders: () => {
+        throw Error(unavailable);
+      },
+    });
+  };
   const storage = await openNodeSqliteStorage(path);
   const harness = await Harness.open(storage, { models, registry }, ctx);
   try {
@@ -51,6 +78,7 @@ export async function openAssistant(
     await primary.configure({ maxTurns: 12 }, ctx);
     harness.resume();
     return {
+      routingError: unavailable,
       db,
       identity,
       async decide(id: string, allow: boolean, actor: string) {
@@ -175,6 +203,17 @@ export async function openAssistant(
             signal ? withAbortSignal(signal, ctx) : ctx,
           );
           if (result.status !== "done" || result.type !== "input") {
+            if (
+              "detail" in result &&
+              String(result.detail).includes(unavailable)
+            ) {
+              if (root.id === owner)
+                db.prepare("UPDATE messages SET answer=? WHERE request=?").run(
+                  unavailable,
+                  requestId,
+                );
+              throw Error(unavailable);
+            }
             throw new Error("Submission ended with " + result.status);
           }
           const entry = await root.commit(

@@ -18,7 +18,7 @@ import {
   fauxProvider,
   fauxAssistantMessage as reply,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 test("skill version activation, rollback and invalid version transaction", () => {
   const db = database(":memory:");
   draft(db, "test", "one");

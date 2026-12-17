@@ -8,7 +8,7 @@ import {
   fauxAssistantMessage as reply,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import { database } from "../../packages/database/index.ts";
 import {
   seed,

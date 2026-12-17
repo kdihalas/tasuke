@@ -9,7 +9,7 @@ import {
   fauxProvider,
   fauxAssistantMessage,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import { server } from "../../apps/server/server.ts";
 import { remoteAsk } from "../../packages/gateway/remote.ts";
 import { localAssistant } from "../../packages/runtime/local.ts";
@@ -103,11 +103,18 @@ test(
 test("one owner per data directory", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "tasuke-lock-"));
   const old = process.env;
-  process.env = { ...old, TASUKE_HOME: dir, OPENAI_API_KEY: "offline" };
+  process.env = {
+    ...old,
+    TASUKE_HOME: dir,
+    OPENAI_API_KEY: "offline",
+  };
   t.after(() => {
     process.env = old;
     rmSync(dir, { recursive: true, force: true });
   });
+  delete process.env.TYPESAFE_API_KEY;
+  await assert.rejects(localAssistant(), /TYPESAFE_API_KEY/);
+  process.env.TYPESAFE_API_KEY = "offline";
   const first = await localAssistant();
   try {
     await assert.rejects(localAssistant(), /storage lock/);

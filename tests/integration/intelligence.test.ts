@@ -9,7 +9,7 @@ import {
   fauxAssistantMessage as reply,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import { remember } from "../../packages/memory/index.ts";
 import { rankSkills } from "../../packages/agents/rank.ts";
 import { catalog } from "../../packages/skills/catalog.ts";

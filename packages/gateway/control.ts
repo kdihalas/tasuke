@@ -32,6 +32,9 @@ export async function snapshot(a: Assistant, q = "") {
       : all("SELECT * FROM memories ORDER BY id DESC LIMIT 100"),
     skills: revisions(db),
     sandboxes: all("SELECT * FROM sandboxes ORDER BY updated DESC LIMIT 40"),
+    routes: all(
+      "SELECT rowid AS id,created,latency_ms,json_extract(decision, '$.skill') AS skill,json_extract(decision,'$.specialist') AS specialist,json_extract(decision,'$.memory') AS memory FROM jev_routes ORDER BY rowid DESC LIMIT 20",
+    ),
     events: await db.recent(),
     profiles,
     usage: all(

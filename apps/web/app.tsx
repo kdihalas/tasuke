@@ -143,8 +143,12 @@ function App() {
         stream(output);
       });
       set(await api("state"));
-    } catch {
-      error("Response interrupted. Reconnect to the pending message to retry.");
+    } catch (e) {
+      error(
+        e instanceof Error && e.message.startsWith("Jev routing unavailable")
+          ? e.message
+          : "Response interrupted. Reconnect to the pending message to retry.",
+      );
     } finally {
       wait(false);
       stream("");
@@ -546,6 +550,18 @@ function App() {
                   {Number(u.cost).toFixed(4)}
                 </article>
               ))}
+              <h3>Recent Jev decisions</h3>
+              {data.routes.map((r) => (
+                <article key={r.id}>
+                  <small>
+                    {date(r.created)} · {r.latency_ms} ms
+                  </small>
+                  <p>
+                    Skill · {r.skill}　 Specialist · {r.specialist}　 Memory
+                    lookup · {Number(r.memory) ? "yes" : "no"}
+                  </p>
+                </article>
+              ))}
               <h3>Recent events</h3>
               {data.events.map((r) => (
                 <article key={r.id}>
@@ -563,6 +579,7 @@ function App() {
               <IdentityEditor file="SOUL.md" api={api} />
               <IdentityEditor file="USER.md" api={api} />
               <h3>Connections</h3>
+              <article>Jev · Required for assistant requests</article>
               <p>
                 Configured on the server. Restart the daemon to apply
                 environment changes.

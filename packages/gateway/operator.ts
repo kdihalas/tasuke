@@ -284,9 +284,12 @@ export function operator(
         image: input.image,
         conversationId: row.conversation ? Number(row.conversation) : undefined,
       });
-    } catch {
+    } catch (error) {
       signal.throwIfAborted();
-      answer = "The assistant could not complete the request.";
+      answer =
+        error instanceof Error && error.message === a.routingError
+          ? a.routingError
+          : "The assistant could not complete the request.";
     }
     await editing;
     db.exec("BEGIN");

@@ -8,6 +8,7 @@
     "@tasuke/agents": "workspace:*",
     "@tasuke/config": "workspace:*",
     "@tasuke/database": "workspace:*",
+    "@tasuke/decisions": "workspace:*",
     "@tasuke/mcp": "workspace:*",
     "@tasuke/memory": "workspace:*",
     "@tasuke/permissions": "workspace:*",

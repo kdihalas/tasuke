@@ -18,3 +18,4 @@ CREATE TABLE IF NOT EXISTS skill_index(
  category TEXT NOT NULL, release TEXT NOT NULL, source TEXT NOT NULL,
  PRIMARY KEY(name,version), FOREIGN KEY(name,version) REFERENCES skills(name,version)
 );
+CREATE TABLE IF NOT EXISTS jev_routes(key TEXT PRIMARY KEY, decision TEXT NOT NULL, latency_ms INTEGER NOT NULL, created INTEGER NOT NULL);

@@ -1,0 +1,10 @@
+{
+  "name": "@tasuke/decisions",
+  "private": true,
+  "type": "module",
+  "exports": { "./*.ts": "./*.ts" },
+  "dependencies": {
+    "@typesafe-ai/sdk": "0.7.0",
+    "@tasuke/database": "workspace:*"
+  }
+}

@@ -9,7 +9,7 @@ import {
   fauxAssistantMessage as reply,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import { recall } from "../../packages/memory/index.ts";
 test(
   "approval survives shutdown and is consumed only once",

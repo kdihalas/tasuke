@@ -8,7 +8,7 @@ Browse the [72 built-in skills](skills/README.md) across planning, research, com
 
 ## Start locally
 
-Use Node.js 24.12 or newer and pnpm 11.25.0. Provide OPENAI_API_KEY in the daemon environment through a secret manager. Model requests can incur charges. The tests use an offline provider.
+Use Node.js 24.12 or newer and pnpm 11.25.0. Set both `TYPESAFE_API_KEY` for Jev and `OPENAI_API_KEY` for chat in the daemon environment through a secret manager. Both services can incur charges. The tests run offline with simulated responses.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -42,7 +42,7 @@ export TASUKE_URL=http://127.0.0.1:4381
 pnpm start "Summarize what you remember about my project."
 ```
 
-Without TASUKE_URL, the CLI opens the local journal itself and requires OPENAI_API_KEY. Stop the daemon first. A local interactive terminal prompts for approval. Noninteractive local execution denies gated actions. Scheduled and delegated jobs run when the daemon is active. With the remote CLI, approve in the dashboard or via the designated Telegram operator.
+Without TASUKE_URL, the CLI opens the local journal itself and requires both TYPESAFE_API_KEY and OPENAI_API_KEY. Remote clients only need the daemon URL and token. Stop the daemon first. A local interactive terminal prompts for approval. Noninteractive local execution denies gated actions. Scheduled and delegated jobs run when the daemon is active. With the remote CLI, approve in the dashboard or via the designated Telegram operator.
 
 On disconnect retry the same prompt with the printed ID in TASUKE_REQUEST_ID. The original submission wins even if the prompt changes. After a crash restart with the same data directory. Retried provider calls can incur additional charges.
 
@@ -54,6 +54,8 @@ flowchart TD
   CLI[Remote CLI] --> API
   API --> Pi[Pi Durable]
   Channels[Telegram, Slack, Discord] --> Pi
+  Pi --> Jev[Required Jev decision]
+  Jev --> Chat[Chat generation]
   Pi --> Journal[(Pi journal)]
   Pi --> Policy[Tool policy]
   Policy --> Services[Memory, skills, delegation]
@@ -66,6 +68,7 @@ flowchart TD
 | Location | Responsibility |
 | --- | --- |
 | apps/server, apps/web, apps/cli | Daemon, React dashboard, terminal client |
+| packages/decisions | Required Jev routing, response checks and persistent decisions |
 | packages/runtime, agents, tools, permissions | Pi harness, profiles, tool declarations and durable approval signals |
 | packages/gateway, channels | HTTP controls, streaming client, direct messages and shared Discord and Telegram operator queues |
 | packages/database, memory, skills, scheduler | SQLite migrations, FTS5, versioned Markdown and cron jobs |
@@ -79,9 +82,19 @@ The assistant can propose reusable procedures after complex tasks. Proposals req
 
 The worker pool runs up to three independent Pi conversations with researcher, developer, reviewer, operator and planner profiles. Workers can search and read bundled procedures. They cannot access private skills, memory or execution tools. Supply source material in the prompt. To execute code, use the primary conversation's approved SBX tool. Scheduled jobs use a unique schedule/time key, coalesce missed intervals into one run and reuse their submission on recovery. Activity counts final response usage observed by the host. Intermediate turns, retries and interrupted waits can make actual costs higher.
 
+## Required Jev routing
+
+Tasuke uses the [TypeSafe SDK](https://github.com/typesafe-ai/typesafe-sdk-js) and `jev-latest` before assistant generation across all clients, scheduled jobs and specialists. The daemon and standalone CLI validate key presence at startup. The first uncached request verifies actual access. A missing decision, invalid response, timeout (five seconds) or service error stops that request before chat generation. After fixing the issue, submit a fresh request with a new ID. Commands such as viewing jobs and deciding approvals still work during an outage on a running daemon.
+
+One System One call selects a built-in procedure, rates complexity, recommends a specialist and decides whether to retrieve matching owner memories automatically. A choice below 50% confidence yields no selection. Local matching supplies additional candidate names, including eligible private skills. Only the selected short procedure loads automatically. Memory lookup requires a primary conversation and a probability of at least 0.5. The assistant can still use recall explicitly. Specialist suggestions carry no permissions. Consultations and delegation continue through the approval gate.
+
+**Data sharing.** TypeSafe receives up to 4,000 characters of request text, conversation scope and built-in skill names and descriptions. Short follow-ups may include part of the previous user request. This can include transcribed speech, job prompts and specialist briefs. Tasuke excludes image bytes, the standard attachment text block and consolidation fact list, and routes before adding USER.md, private skills or retrieved facts. Redaction covers some common token formats only. Keep secrets out of prompts. The chat provider separately receives the assembled context.
+
+SQLite stores a hash of the scoped routing input, the decision, timestamp and latency. A matching decision can be reused across tool steps and crash recovery. Internal Pi journal summarization runs separately. Open **Activity → Recent Jev decisions** to inspect the last 20 decisions. The chat cost figure excludes Jev charges.
+
 ## Working with specialists
 
-For a quick question, Tasuke can answer directly. Before a model request, Tasuke ranks skills by name, description and common technical shorthand. It supplies up to four candidates and can load one short procedure automatically when the match is clear. A short follow-up such as “Check that again” can reuse terms from the preceding request. This is keyword matching, so ask for a skill by name if the match is ambiguous. The full catalog remains searchable.
+A short follow-up such as “Check that again” can reuse terms from the preceding request. Tasuke offers up to four skill candidates and keeps the full catalog searchable.
 
 | Need | Ask Tasuke to… |
 | --- | --- |

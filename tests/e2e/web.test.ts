@@ -9,7 +9,7 @@ import {
   fauxAssistantMessage as reply,
   fauxToolCall,
 } from "@earendil-works/pi-ai/providers/faux";
-import { openAssistant } from "../../packages/runtime/runtime.ts";
+import { openAssistant } from "../assistant.ts";
 import { server } from "../../apps/server/server.ts";
 const executablePath =
   process.env.CHROMIUM_PATH || "/usr/lib/chromium/chromium";
@@ -65,6 +65,13 @@ test(
     ]) {
       await button(name).click();
       await page.getByRole("heading", { name, exact: true }).first().waitFor();
+      if (name === "Activity") {
+        await page.getByText("Recent Jev decisions").waitFor();
+        await page
+          .getByText(/Memory lookup/)
+          .first()
+          .waitFor();
+      }
       if (name === "Settings") {
         await button("Edit USER.md").click();
         await page.getByLabel("USER.md").fill("Use metric units.");
