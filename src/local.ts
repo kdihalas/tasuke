@@ -5,9 +5,11 @@ import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { openAssistant } from "./runtime.ts";
 
 import { DatabaseSync } from "node:sqlite";
+export const dataHome = () =>
+  process.env.TASUKE_HOME || join(homedir(), ".tasuke");
 export async function localAssistant() {
   if (!process.env.OPENAI_API_KEY) throw new Error("Set OPENAI_API_KEY first");
-  const home = process.env.TASUKE_HOME || join(homedir(), ".tasuke");
+  const home = dataHome();
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const lock = new DatabaseSync(join(home, "owner.sqlite"));
   try {

@@ -25,20 +25,36 @@ export async function openAssistant(
     ctx,
   );
   try {
-    const root = await harness.root(ctx, { agent: { model } });
+    const primary = await harness.root(ctx, { agent: { model } });
     harness.resume();
     return {
+      async createConversation() {
+        const chat = await harness.createConversation(
+          { ownership: { kind: "ownerless" }, agent: { model } },
+          ctx,
+        );
+        return chat.id;
+      },
       async ask(
         content: string,
         requestId: string,
         options: {
           partial?: (text: string) => void;
           signal?: AbortSignal;
+          conversationId?: number;
           admitted?: () => void;
         } = {},
       ) {
         if (!content.trim() || !requestId.trim())
           throw new Error("Empty prompt or request ID");
+        const root =
+          options.conversationId === undefined
+            ? primary
+            : await harness.conversation(
+                options.conversationId as typeof primary.id,
+                ctx,
+              );
+        if (!root) throw new Error("Unknown conversation");
         const submission = await root.submit(
           { type: "input", content, requestId },
           ctx,

@@ -26,7 +26,7 @@ Only reuse an ID for the same request. An interrupted provider call may be repea
 
 ## Remote CLI
 
-The daemon owns one conversation shared by all clients. Anyone with the token can access that conversation and spend the provider budget. Use this for one trusted user. Run the server on a host with OPENAI_API_KEY configured, and store the generated token securely for the client.
+HTTP and CLI clients share one primary conversation. Telegram chats have separate conversations. Anyone with the token can access that conversation and spend the provider budget. Use this for one trusted user. Run the server on a host with OPENAI_API_KEY configured, and store the generated token securely for the client.
 
 ```sh
 export TASUKE_TOKEN="$(openssl rand -hex 32)"
@@ -48,6 +48,25 @@ pnpm start "What is my project called?"
 
 On disconnect the daemon continues working. To reconnect, repeat the same command with TASUKE_REQUEST_ID set to the printed ID. The ID identifies the original submission even if the text changes. A retry receives the latest available text, then new snapshots. Short responses may arrive in one event. After a daemon crash, restart with the same TASUKE_HOME to resume pending work.
 
+## Telegram private chats
+
+Telegram is disabled by default. Use a dedicated bot from [BotFather](https://t.me/BotFather) with no webhook and no other polling process. Configure the daemon with OPENAI_API_KEY and TASUKE_TOKEN as above. Supply TASUKE_TELEGRAM_TOKEN from your secrets manager, then replace the example Telegram user ID below with your numeric ID. Never commit either token.
+
+```sh
+export TASUKE_TELEGRAM_USERS=123456789
+pnpm daemon
+```
+
+For additional trusted users, separate IDs with commas and no spaces. Only private text messages from allowed senders are processed. The bot ignores groups, other bots and attachments. Messages go to the configured model provider. Allowed users share the provider budget.
+
+1. Send /start in a private chat to verify routing without calling the model.
+2. Send a short question. Restart the daemon and ask a follow-up to verify continuity.
+3. Use /new to switch to a fresh conversation. Earlier history remains on disk.
+
+The daemon uses outbound long polling. It will process pending messages, so use a fresh bot if the old queue may contain unwanted requests. One consumer processes updates sequentially. A slow model call or Telegram retry delays later messages. Long replies are sent in plain text chunks. Failed sends retry with backoff except permanent HTTP 400 or 403 rejections. A crash between Telegram accepting a chunk and the local checkpoint may repeat that chunk.
+
+The Telegram cursor and chat mappings live in telegram.sqlite. Stop the daemon and back up or restore the entire TASUKE_HOME directory together. Mixing mappings and conversations from different snapshots risks routing a chat to the wrong history.
+
 ## HTTP contract
 
 All routes require a Bearer token. Use GET /health to check availability. POST /v1/ask accepts a JSON body up to 64 KiB.
@@ -62,6 +81,6 @@ The SSE stream carries JSON strings. The request event confirms durable admissio
 
 The standalone CLI and daemon share src/runtime.ts and use an exclusive SQLite lock in the data directory. Pi Durable owns submissions, deduplication, generation and recovery. The HTTP server watches committed state filtered by submission ID. Disconnecting cancels only the client's wait. The model has no filesystem or shell tools.
 
-1. Add authenticated Telegram routing and approval gates. Verify approvals survive a restart and cannot cross identities.
+1. Add approval gates. Verify approvals survive a restart and cannot cross identities.
 2. Route coding tools through Docker SBX with per-project workspaces. Keep credentials and journals on the host. Verify workspace recovery before retrying writes.
 3. Add searchable memory, reviewed skills and scheduled tasks in a separate application database.
