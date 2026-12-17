@@ -1,3 +1,4 @@
+import { mediaReader, type Media } from "./media.ts";
 import { operator } from "./operator.ts";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -6,7 +7,13 @@ import type { openAssistant } from "@tasuke/runtime/runtime.ts";
 type Assistant = Awaited<ReturnType<typeof openAssistant>>;
 type Update = {
   update_id: number;
-  message?: {
+  callback_query?: {
+    id: string;
+    data?: string;
+    from: { id: number; is_bot: boolean };
+    message?: { message_id: number; chat: { type: string; id: number } };
+  };
+  message?: Media & {
     message_id: number;
     from?: { id: number; is_bot: boolean };
     chat: { type: string; id: number };
@@ -31,7 +38,12 @@ export function telegramConfig(env: NodeJS.ProcessEnv) {
     !ids.split(",").includes(env.TASUKE_TELEGRAM_OPERATOR)
   )
     throw new Error("Telegram operator must be an allowed user");
-  return { token, bot: token.split(":")[0], users: new Set(ids.split(",")) };
+  return {
+    token,
+    admin: env.TASUKE_TELEGRAM_OPERATOR,
+    bot: token.split(":")[0],
+    users: new Set(ids.split(",")),
+  };
 }
 type Config = NonNullable<ReturnType<typeof telegramConfig>>;
 
@@ -101,21 +113,36 @@ export function telegram(
   db.exec(`CREATE TABLE IF NOT EXISTS chats(bot TEXT,user TEXT,conversation INTEGER NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(bot,user));
  CREATE TABLE IF NOT EXISTS cursor(bot TEXT PRIMARY KEY,offset INTEGER NOT NULL,part INTEGER NOT NULL);`);
   const { bot, users } = config;
-  const admin = process.env.TASUKE_TELEGRAM_OPERATOR;
+  const admin = config.admin;
   const control =
     admin && users.has(admin)
-      ? operator(db, assistant, bot, admin, async (text, signal) => {
-          for (const part of splitReply(text))
-            await call(
-              "sendMessage",
-              {
-                chat_id: Number(admin),
-                text: part,
-                link_preview_options: { is_disabled: true },
-              },
-              signal,
-            );
-        })
+      ? operator(
+          db,
+          assistant,
+          bot,
+          admin,
+          async (text, signal, buttons, edit) => {
+            const parts = splitReply(text);
+            for (const [index, part] of parts.entries()) {
+              const message_id = index === 0 ? edit : undefined;
+              await call(
+                message_id ? "editMessageText" : "sendMessage",
+                {
+                  chat_id: Number(admin),
+                  message_id,
+                  text: part,
+                  reply_markup:
+                    buttons?.length && index === parts.length - 1
+                      ? { inline_keyboard: [buttons] }
+                      : undefined,
+                  link_preview_options: { is_disabled: true },
+                },
+                signal,
+              );
+            }
+          },
+          mediaReader(config.token, call),
+        )
       : undefined;
   const save = db.prepare(
     "INSERT OR REPLACE INTO cursor(bot,offset,part) VALUES(?,?,?)",
@@ -126,10 +153,63 @@ export function telegram(
       | undefined;
 
   async function handle(update: Update, signal: AbortSignal) {
+    const cb = update.callback_query;
+    if (cb) {
+      const msg = cb.message;
+      if (
+        !control ||
+        cb.from.is_bot ||
+        String(cb.from.id) !== admin ||
+        msg?.chat.type !== "private" ||
+        msg.chat.id !== cb.from.id
+      )
+        return;
+      const match = /^(approve|deny|cancel|result):([a-zA-Z0-9_-]{1,57})$/.exec(
+        cb.data ?? "",
+      );
+      if (!match) return;
+      const [, verb, id] = match;
+      const result = await control.command(
+        "/" + verb + " " + id,
+        update.update_id,
+      );
+      await call(
+        "answerCallbackQuery",
+        {
+          callback_query_id: cb.id,
+          text: verb === "result" ? "Opening result…" : result,
+        },
+        signal,
+      ).catch(() => {});
+      if (verb === "result") {
+        for (const text of splitReply(result))
+          await call(
+            "sendMessage",
+            {
+              chat_id: cb.from.id,
+              text,
+              link_preview_options: { is_disabled: true },
+            },
+            signal,
+          );
+      } else {
+        await call(
+          "editMessageReplyMarkup",
+          {
+            chat_id: cb.from.id,
+            message_id: msg.message_id,
+            reply_markup: { inline_keyboard: [] },
+          },
+          signal,
+        ).catch(() => {});
+      }
+      return;
+    }
     const msg = update.message;
     const user = String(msg?.from?.id);
     if (
-      !msg?.text?.trim() ||
+      !msg ||
+      (!msg.text?.trim() && !msg.voice && !msg.photo && !msg.document) ||
       msg.chat.type !== "private" ||
       !msg.from ||
       msg.from.is_bot ||
@@ -137,15 +217,28 @@ export function telegram(
       !users.has(user)
     )
       return;
-    const text = msg.text.trim();
+    const text = msg.text?.trim() ?? "";
     let answer: string;
-    if (/^\/(ask|tasks|result|approvals|approve|deny)(\s|$)/.test(text)) {
-      if (user !== admin || !control) return;
-      answer = await control.command(text, update.update_id);
-    } else if (text === "/start" || text === "/help") {
+    if (text === "/start" || text === "/help") {
       answer =
-        "Tasuke 助け — Send a text message to ask a question. Use /new for a fresh conversation.";
-    } else {
+        user === admin && control
+          ? "Tasuke 助け · Owner\nSend text, voice, a photo or a text file. Your default chat shares memory and tools with web and CLI.\n/main · return to primary\n/new · isolated chat\n/session name · open isolated chat\n/sessions · list chats\n/ask text · ask primary once\n/tasks · recent work\n/result ID · view result\n/cancel ID · stop job\n/approvals · pending actions\n/approve ID or /deny ID\n/schedules · list recurring jobs\n/unschedule ID · stop future runs\n/briefings on or off · scheduled results\n/consolidate · suggest a profile preference from saved facts"
+          : "Tasuke 助け — Send a text message to ask a question. Use /new for a fresh conversation.";
+    } else if (user === admin && control) {
+      if (!text) {
+        const { voice, photo, document, caption } = msg;
+        answer = control.queue("", update.update_id, {
+          voice,
+          photo,
+          document,
+          caption,
+        });
+      } else
+        answer = text.startsWith("/")
+          ? await control.command(text, update.update_id)
+          : control.queue(text, update.update_id);
+    } else if (!text || (text.startsWith("/") && text !== "/new")) return;
+    else {
       const existing = db
         .prepare(
           "SELECT conversation,created FROM chats WHERE bot=? AND user=?",
@@ -185,7 +278,7 @@ export function telegram(
       i < parts.length;
       i++
     ) {
-      await call(
+      const sent = await call(
         "sendMessage",
         {
           chat_id: msg.chat.id,
@@ -194,6 +287,8 @@ export function telegram(
         },
         signal,
       );
+      const message = (sent as { message_id?: number } | undefined)?.message_id;
+      if (message && user === admin) control?.track(update.update_id, message);
       save.run(bot, update.update_id, i + 1);
     }
   }
@@ -202,7 +297,7 @@ export function telegram(
     let offset = state()?.offset ?? 0;
     const updates = (await call(
       "getUpdates",
-      { offset, timeout: 25, allowed_updates: ["message"] },
+      { offset, timeout: 25, allowed_updates: ["message", "callback_query"] },
       signal,
     )) as Update[];
     for (const update of updates) {
@@ -223,6 +318,7 @@ export function telegram(
   }
   return {
     poll,
+    control,
     close: () => db.close(),
     async run(signal: AbortSignal) {
       const background = control?.run(signal);

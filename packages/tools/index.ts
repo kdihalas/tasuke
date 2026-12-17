@@ -12,7 +12,7 @@ import { obj, str } from "@earendil-works/pi-schema";
 import { guard } from "@tasuke/permissions/index.ts";
 import { remember, recall } from "@tasuke/memory/index.ts";
 import { draft, available, readSkill } from "@tasuke/skills/index.ts";
-import { enqueue } from "@tasuke/scheduler/index.ts";
+import { enqueue, schedule } from "@tasuke/scheduler/index.ts";
 import { sandbox } from "@tasuke/sbx/index.ts";
 import { mcp } from "@tasuke/mcp/index.ts";
 import type { DB } from "@tasuke/database/index.ts";
@@ -29,6 +29,34 @@ function result(value: unknown) {
 }
 export function extension(db: DB, owner: () => number, identity: Identity) {
   const tools: ToolRegistration[] = [
+    defineTool({
+      name: "append_identity",
+      description:
+        "Propose one short line for explicit personality requests (SOUL.md, public to all users) or lasting private preferences (USER.md, primary only). Requires approval. Never put personal facts in SOUL.md or copy existing profile content. Never include secrets.",
+      parameters: obj({ file: str(), line: str() }),
+      async execute({ file, line }) {
+        if (
+          (file !== "USER.md" && file !== "SOUL.md") ||
+          !line.trim() ||
+          line.length > 500 ||
+          /[\r\n]|<!--|-->/.test(line)
+        )
+          return result("Invalid identity line");
+        const prior = identity.read(file);
+        const entry = "- " + line.trim();
+        if (prior.text.split("\n").includes(entry))
+          return result("Already present");
+        return result(
+          identity.save(
+            file,
+            prior.text.trimEnd() + "\n\n" + entry + "\n",
+            prior.revision,
+          )
+            ? "Appended"
+            : "File changed, review again",
+        );
+      },
+    }),
     defineTool({
       name: "remember",
       description:
@@ -81,6 +109,25 @@ export function extension(db: DB, owner: () => number, identity: Identity) {
                 { type: "text", text: "No active skill with this name" },
               ],
             };
+      },
+    }),
+    defineTool({
+      name: "schedule_briefing",
+      description:
+        "Propose a recurring briefing only on explicit request. Confirm a known IANA time zone, a five-field cron expression, and a self-contained prompt. Each run costs model usage. Planner has no private history, live data or external tools. Return schedule ID and mention /briefings on for Telegram delivery.",
+      parameters: obj({ prompt: str(), pattern: str(), zone: str() }),
+      async execute({ prompt, pattern, zone }, api) {
+        return result(
+          schedule(
+            db,
+            prompt,
+            "planner",
+            pattern,
+            zone,
+            Date.now(),
+            "briefing-" + api.taskId,
+          ),
+        );
       },
     }),
     defineTool({

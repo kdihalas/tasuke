@@ -33,9 +33,11 @@ export function schedule(
   pattern: string,
   zone: string,
   now = Date.now(),
+  id: string = randomUUID(),
 ) {
-  const id = randomUUID();
-  db.prepare("INSERT INTO schedules VALUES(?,?,?,?,?,?)").run(
+  db.prepare(
+    "INSERT INTO schedules VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+  ).run(
     id,
     field(prompt),
     field(pattern, 100),

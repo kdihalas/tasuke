@@ -180,7 +180,6 @@ test("only the configured operator can act on an owner approval", async (t) => {
     fake.provider,
     { provider: "test", modelId: "local" },
   );
-  process.env.TASUKE_TELEGRAM_OPERATOR = "11";
   const calls: string[] = [];
   const gateway = telegram(
     join(dir, "telegram.sqlite"),
@@ -190,7 +189,7 @@ test("only the configured operator can act on an owner approval", async (t) => {
         calls.push(JSON.stringify([id, allow, actor]));
       },
     },
-    config,
+    { ...config, admin: "11" },
     async (method) =>
       method === "getUpdates"
         ? [

@@ -10,6 +10,8 @@ export const decision = defineSignal({
 const read = new Set(["recall", "job_status", "list_mcp"]);
 const ask = new Set([
   "remember",
+  "append_identity",
+  "schedule_briefing",
   "run_sandbox",
   "call_mcp",
   "delegate",

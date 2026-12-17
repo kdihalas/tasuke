@@ -104,6 +104,7 @@ export async function openAssistant(
         content: string,
         requestId: string,
         options: {
+          image?: string;
           partial?: (text: string) => void;
           signal?: AbortSignal;
           conversationId?: number;
@@ -125,7 +126,20 @@ export async function openAssistant(
           configured.add(root.id);
         }
         const submission = await root.submit(
-          { type: "input", content, requestId },
+          {
+            type: "input",
+            content: options.image
+              ? [
+                  { type: "text", text: content },
+                  {
+                    type: "image",
+                    mimeType: "image/jpeg",
+                    data: options.image,
+                  },
+                ]
+              : content,
+            requestId,
+          },
           ctx,
         );
         if (root.id === owner)

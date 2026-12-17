@@ -29,7 +29,7 @@ Keep the generated token in your secret manager. Open [the dashboard](http://127
 On startup Tasuke creates missing identity files in `~/.tasuke` (or `TASUKE_HOME`). Existing lowercase `soul.md` and `user.md` work when the uppercase names are absent. Edit them on disk or in **Settings → Identity**. Changes take effect on the next model request. Each file supports up to 16 KiB of Markdown.
 
 - [SOUL.md](packages/agents/templates/SOUL.md) defines the voice and judgment shared by the primary assistant, channel conversations and specialists. Keep personal information out of it.
-- [USER.md](packages/agents/templates/USER.md) starts blank apart from comments. Replace them with plain text such as “Start with a recommendation and show the tradeoffs in a table.” The primary conversation includes this profile on every request, including operator `/ask`. Ordinary channel chats and specialists do not load it. Review briefs for sensitive details before approving them.
+- [USER.md](packages/agents/templates/USER.md) starts blank apart from comments. Replace them with plain text such as “Start with a recommendation and show the tradeoffs in a table.” The primary conversation includes this profile on every request, including the Telegram operator’s default chat and `/ask`. Isolated channel chats and specialists do not load it. Review briefs for sensitive details before approving them.
 
 The files are stored locally in plain text. Anyone with the operator token can read and edit both. The model provider receives the applicable content and replies may repeat it. Keep secrets out of both files. Neither file grants permissions. Saving or forgetting a fact in SQLite memory leaves these documents unchanged.
 
@@ -73,7 +73,7 @@ flowchart TD
 | packages/config, observability | Validation, OpenTelemetry spans and activity reporting |
 | kits, skills, migrations, tests | SBX mixins, examples, schema, recovery and end-to-end checks |
 
-The primary conversation serves the CLI, dashboard and Telegram operator's /ask command. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory writes, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
+The primary conversation serves the CLI, dashboard and Telegram operator's default chat. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory and identity writes, recurring briefings, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
 
 The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The assistant retrieves up to four matching saved facts with FTS5. Use recall for additional searches. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
 
@@ -115,16 +115,27 @@ Set only the variables you need and restart the daemon. Never commit tokens. Con
 
 ### Messaging
 
-Create a dedicated bot with [BotFather](https://t.me/BotFather). Use no webhook or competing polling consumer. Allowlisted private text messages are processed, including queued messages. Send /start to test connectivity and /new to switch to a fresh private history. The designated operator can use these commands.
+Create a dedicated bot with [BotFather](https://t.me/BotFather). Set the three Telegram variables above and restart the daemon. Use no webhook or competing polling consumer. Send `/start` in a private chat. Only allowlisted numeric accounts are accepted. Other allowed users have isolated text conversations with built-in skill readers and can use `/new`.
 
-| Command | Effect |
-| --- | --- |
-| /ask followed by text | Queue work in the primary conversation while the bot continues receiving decisions |
-| /approvals | List pending tools and arguments |
-| /approve ID or /deny ID | Decide a single action |
-| /tasks or /result ID | Inspect recent jobs or retrieve a result |
+**Upgrade note for operators** — Plain messages from the designated operator now go straight to the primary assistant, including queued updates. This shares history, tools and USER.md with web and CLI. Set the operator only to your own trusted account. For an isolated topic, send `/session study` first. Messages keep the session chosen when queued, even after switching chats or restarting. Operator controls and notifications remain global.
 
-Configuring an operator forwards approval details to that Telegram account. Only designate your own trusted ID. Ordinary Telegram replies checkpoint chunks. A crash between sending and saving a checkpoint may repeat a message. Operator replies retry as whole messages. A slow ordinary conversation may delay polling.
+| Owner action | What happens |
+|---|---|
+| Send a message | A working message updates with partial text when available, then the final answer. |
+| Tap Approve or Deny | Review the tool name and arguments first. Decisions expire after 24 hours and can be consumed once. |
+| `/approvals`, `/approve ID`, `/deny ID` | Review pending actions or decide by text. |
+| `/session name`, `/sessions`, `/new` | Open or resume an isolated topic, list topics, or start a fresh one. |
+| `/main`, `/ask text` | Return to primary or send one primary request without switching. |
+| `/tasks`, `/result ID`, `/cancel ID` | Inspect recent jobs, read a result or stop a queued or running background job. Job notifications include buttons when applicable. |
+| `/briefings on`, `/briefings off` | Include full scheduled results in notifications or return to status only. Delivery of full results defaults to off. |
+| `/schedules`, `/unschedule ID` | Review schedules or stop future runs. Existing jobs remain. |
+| `/consolidate` | Ask the primary assistant to compare up to 30 recent saved facts against USER.md and propose one recurring preference. This copies excerpts into primary history. |
+
+Try “Every weekday at 8 am Asia/Tokyo, send a five-minute Japanese practice exercise.” Review the proposed cron expression, time zone and prompt before approving. Enable `/briefings on` for automatic delivery. Each run uses the model and requires the daemon. Scheduled planners only have the supplied prompt and built-in skills. For identity changes, try “Add a preference to USER.md to use metric units.” The assistant can propose a single line per approval. SOUL.md changes apply to everyone.
+
+The operator can send Ogg voice notes and JPEG photos up to 5 MiB or UTF-8 text files up to 64,000 bytes (txt, md, csv, json, log, yaml, yml, ts, js, py, go, sql). Add a caption to specify the task. Voice is sent to OpenAI for transcription with OPENAI_API_KEY. Photos require an image-capable model. Transcripts, images and document text can persist in local history and go to the model provider. Keep secrets out of attachments, prompts and approvals.
+
+Telegram receives previews, answers, job status and approval details from the connected daemon. Ordinary replies checkpoint chunks. A crash between sending and saving a checkpoint may repeat a message. Operator replies can retry as whole messages. A slow ordinary conversation may delay polling.
 
 For Slack enable Socket Mode and direct message events for your app. For Discord configure a bot that accepts DMs. Both adapters support /new. Delivery for Slack and Discord is best effort. These credentials do not grant access to owner controls.
 
