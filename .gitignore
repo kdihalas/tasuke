@@ -4,3 +4,7 @@ node_modules/
 *.tgz
 .tasuke/
 dist/
+/SOUL.md
+/USER.md
+/soul.md
+/user.md

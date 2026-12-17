@@ -6,6 +6,7 @@
     "@earendil-works/chord": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-durable": "1.10.0",
+    "@tasuke/agents": "workspace:*",
     "@tasuke/database": "workspace:*",
     "@tasuke/observability": "workspace:*",
     "@tasuke/permissions": "workspace:*",

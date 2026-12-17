@@ -1,3 +1,4 @@
+import { IdentityEditor } from "./identity.tsx";
 import { createRoot } from "react-dom/client";
 import { useState, useEffect, type FormEvent } from "react";
 import { remoteAsk } from "@tasuke/gateway/remote.ts";
@@ -87,6 +88,10 @@ function App() {
       method: body ? "POST" : "GET",
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 409)
+      throw Error(
+        "File changed on disk. Copy your edits, then reload before saving.",
+      );
     if (!res.ok)
       throw Error(
         res.status === 401
@@ -554,6 +559,9 @@ function App() {
           )}
           {tab === "Settings" && (
             <>
+              <h3>Identity</h3>
+              <IdentityEditor file="SOUL.md" api={api} />
+              <IdentityEditor file="USER.md" api={api} />
               <h3>Connections</h3>
               <p>
                 Configured on the server. Restart the daemon to apply

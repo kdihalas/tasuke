@@ -65,6 +65,16 @@ test(
     ]) {
       await button(name).click();
       await page.getByRole("heading", { name, exact: true }).first().waitFor();
+      if (name === "Settings") {
+        await button("Edit USER.md").click();
+        await page.getByLabel("USER.md").fill("Use metric units.");
+        await button("Save USER.md").click();
+        await page.getByText("Saved for the next model request.").waitFor();
+        assert.equal(assistant.identity.prompt("USER.md"), "Use metric units.");
+        await button("Edit SOUL.md").click();
+        await page.getByLabel("SOUL.md").waitFor();
+        assert.match(await page.getByLabel("SOUL.md").inputValue(), /Tasuke/);
+      }
       if (name === "Skills") {
         await page.getByLabel("Skill category").selectOption("Cloud");
         await page.getByLabel("Search skills").fill("kubernetes-debug");

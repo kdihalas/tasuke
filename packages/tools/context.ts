@@ -1,3 +1,4 @@
+import type { Identity } from "@tasuke/agents/identity.ts";
 import { GenerationTask, hook } from "@earendil-works/pi-durable";
 import { rankSkills, terms } from "@tasuke/agents/rank.ts";
 import { available, readSkill } from "@tasuke/skills/index.ts";
@@ -6,7 +7,7 @@ import type { DB } from "@tasuke/database/index.ts";
 
 // Resolve from the placed input, not from the most recently enqueued request.
 // This context is per provider request and does not rewrite the durable transcript.
-export function contextualize(db: DB, owner: () => number) {
+export function contextualize(db: DB, owner: () => number, identity: Identity) {
   return hook(GenerationTask, {
     beforeRequest({ messages }, api) {
       const turns = messages.filter((m) => m.role === "user").slice(-2);
@@ -44,8 +45,10 @@ export function contextualize(db: DB, owner: () => number) {
             .slice(0, 4)
             .map((m) => String(m.content).slice(0, 600))
         : [];
-      if (!ranked.length && !memories.length) return;
+      const ownerProfile = primary ? identity.prompt("USER.md") : undefined;
+      if (!ranked.length && !memories.length && !ownerProfile) return;
       const reference = JSON.stringify({
+        ownerProfile: ownerProfile || undefined,
         matches: ranked.map(({ name, description }) => ({ name, description })),
         procedure:
           typeof supplied === "string" && supplied.length <= 3500

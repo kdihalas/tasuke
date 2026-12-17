@@ -43,6 +43,16 @@ test(
       await a.close();
       rmSync(dir, { recursive: true, force: true });
     });
+    a.identity.save(
+      "USER.md",
+      "private-owner-pref",
+      a.identity.read("USER.md").revision,
+    );
+    a.identity.save(
+      "SOUL.md",
+      "shared-personality",
+      a.identity.read("SOUL.md").revision,
+    );
     remember(a.db, "Aurora uses ap-northeast-1", "operator");
     for (let i = 0; i < 12; i++)
       remember(a.db, "Irrelevant budget " + i, "operator");
@@ -88,6 +98,9 @@ test(
     await a.decide(String(ticket.id), true, "test");
     assert.equal(await task, "Here is the combined answer.");
     assert.equal(seen.length, 4);
+    assert.match(seen[0], /private-owner-pref/);
+    assert.match(seen[2], /shared-personality/);
+    assert.doesNotMatch(seen[2], /private-owner-pref/);
     assert.ok(seen[2].includes("reliability engineer"));
     assert.ok(!seen[2].includes("ap-northeast-1"));
     assert.ok(!seen[2].includes("Get a second opinion"));

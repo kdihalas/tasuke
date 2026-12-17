@@ -20,9 +20,18 @@ pnpm daemon
 Keep the generated token in your secret manager. Open [the dashboard](http://127.0.0.1:4381) and enter the token. The web shell is public on the loopback listener. All data, control and health routes require a Bearer token. The browser keeps it in memory until reload. Every holder has operator access. Keep the daemon off the public internet.
 
 1. In Chat, ask Tasuke to use the remember tool to save a preference. Review the exact proposal under Approvals. Approve once, then search Memory for the fact.
-2. In Tasks, select reviewer and paste a change for review. Inspect its output in Tasks. Jobs are isolated and receive only the supplied prompt and profile.
+2. In Tasks, select reviewer and paste a change for review. Inspect its output in Tasks. Jobs use the shared personality, selected role and supplied prompt.
 3. In Skills, add a named Markdown procedure, inspect the draft and activate it. Ask Tasuke to load the skill by name. Activating an older version rolls back.
 4. In Schedules, enter a five-field cron expression such as `0 8 * * 1-5` and a time zone such as `Asia/Tokyo`. Completed runs appear under Tasks.
+
+### Identity
+
+On startup Tasuke creates missing identity files in `~/.tasuke` (or `TASUKE_HOME`). Existing lowercase `soul.md` and `user.md` work when the uppercase names are absent. Edit them on disk or in **Settings → Identity**. Changes take effect on the next model request. Each file supports up to 16 KiB of Markdown.
+
+- [SOUL.md](packages/agents/templates/SOUL.md) defines the voice and judgment shared by the primary assistant, channel conversations and specialists. Keep personal information out of it.
+- [USER.md](packages/agents/templates/USER.md) starts blank apart from comments. Replace them with plain text such as “Start with a recommendation and show the tradeoffs in a table.” The primary conversation includes this profile on every request, including operator `/ask`. Ordinary channel chats and specialists do not load it. Review briefs for sensitive details before approving them.
+
+The files are stored locally in plain text. Anyone with the operator token can read and edit both. The model provider receives the applicable content and replies may repeat it. Keep secrets out of both files. Neither file grants permissions. Saving or forgetting a fact in SQLite memory leaves these documents unchanged.
 
 ### CLI
 

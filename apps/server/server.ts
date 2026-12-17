@@ -72,6 +72,41 @@ export function server(
       }
     },
   );
+  const identitySchema = {
+    type: "object",
+    required: ["file"],
+    properties: { file: { enum: ["SOUL.md", "USER.md"] } },
+  };
+  type Params = { file: "SOUL.md" | "USER.md" };
+  app.get<{ Params: Params }>(
+    "/v1/identity/:file",
+    { schema: { params: identitySchema } },
+    async (req, reply) => {
+      try {
+        return assistant.identity.read(req.params.file);
+      } catch {
+        return reply.code(400).send({ error: "Cannot read identity file" });
+      }
+    },
+  );
+  app.post<{ Params: Params; Body: { text: string; revision: string } }>(
+    "/v1/identity/:file",
+    { schema: { params: identitySchema } },
+    async (req, reply) => {
+      try {
+        const updated = assistant.identity.save(
+          req.params.file,
+          req.body.text,
+          req.body.revision,
+        );
+        if (!updated)
+          return reply.code(409).send({ error: "File changed on disk" });
+        return updated;
+      } catch {
+        return reply.code(400).send({ error: "Cannot save identity file" });
+      }
+    },
+  );
   app.get("/health", async () => ({ status: "ok" }));
   app.post<{ Body: { content: string; requestId: string } }>(
     "/v1/ask",

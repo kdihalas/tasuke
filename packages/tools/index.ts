@@ -1,3 +1,4 @@
+import type { Identity } from "@tasuke/agents/identity.ts";
 import { guidance, coordinator, profiles } from "@tasuke/agents/index.ts";
 import { contextualize } from "./context.ts";
 import { consultation } from "./consult.ts";
@@ -26,7 +27,7 @@ function result(value: unknown) {
     ],
   };
 }
-export function extension(db: DB, owner: () => number) {
+export function extension(db: DB, owner: () => number, identity: Identity) {
   const tools: ToolRegistration[] = [
     defineTool({
       name: "remember",
@@ -153,8 +154,9 @@ export function extension(db: DB, owner: () => number) {
   return defineExtension({
     name: "tasuke",
     tools,
-    hooks: [guard(db, owner), contextualize(db, owner)],
+    hooks: [guard(db, owner), contextualize(db, owner, identity)],
     sections: [
+      section("soul", () => identity.prompt("SOUL.md") || undefined),
       section("tasuke", (input) =>
         input.conversationId === owner()
           ? guidance + "\n" + coordinator

@@ -1,3 +1,5 @@
+import { identityStore } from "@tasuke/agents/identity.ts";
+import { dirname } from "node:path";
 import { database } from "@tasuke/database/index.ts";
 import { extension } from "@tasuke/tools/index.ts";
 import { seed } from "@tasuke/skills/index.ts";
@@ -22,6 +24,7 @@ export async function openAssistant(
   provider: Provider,
   model: { provider: string; modelId: string },
 ) {
+  const identity = identityStore(dirname(path));
   const db = database(path + ".app.sqlite");
   seed(db);
   db.prepare(
@@ -32,7 +35,7 @@ export async function openAssistant(
   ).run();
   const registry = createRegistry();
   let owner = -1;
-  const assistantTools = extension(db, () => owner);
+  const assistantTools = extension(db, () => owner, identity);
   registry.install(assistantTools);
   const readers = assistantTools.tools!.filter(
     (t) => t.name === "read_skill" || t.name === "list_skills",
@@ -49,6 +52,7 @@ export async function openAssistant(
     harness.resume();
     return {
       db,
+      identity,
       async decide(id: string, allow: boolean, actor: string) {
         const row = db
           .prepare(
@@ -83,7 +87,9 @@ export async function openAssistant(
             : await harness.conversation(id as typeof primary.id, ctx);
         if (chat) await chat.abort(ctx);
       },
-      async createConversation(instructions = "You are Tasuke.") {
+      async createConversation(
+        instructions = "Respond to the person in this conversation.",
+      ) {
         const chat = await harness.createConversation(
           {
             ownership: { kind: "ownerless" },
