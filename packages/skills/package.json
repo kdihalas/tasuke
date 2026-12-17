@@ -1,0 +1,12 @@
+{
+  "name": "@tasuke/skills",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./*.ts"
+  },
+  "dependencies": {
+    "@tasuke/database": "workspace:*",
+    "@tasuke/config": "workspace:*"
+  }
+}

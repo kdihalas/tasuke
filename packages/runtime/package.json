@@ -1,0 +1,18 @@
+{
+  "name": "@tasuke/runtime",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@earendil-works/chord": "1.10.0",
+    "@earendil-works/pi-ai": "1.10.0",
+    "@earendil-works/pi-durable": "1.10.0",
+    "@tasuke/database": "workspace:*",
+    "@tasuke/observability": "workspace:*",
+    "@tasuke/permissions": "workspace:*",
+    "@tasuke/skills": "workspace:*",
+    "@tasuke/tools": "workspace:*"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

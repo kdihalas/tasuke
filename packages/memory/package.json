@@ -1,0 +1,12 @@
+{
+  "name": "@tasuke/memory",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./*.ts"
+  },
+  "dependencies": {
+    "@tasuke/database": "workspace:*",
+    "@tasuke/config": "workspace:*"
+  }
+}

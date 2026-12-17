@@ -1,86 +1,126 @@
 # Tasuke 助け
 
-A self-hosted personal assistant built on Pi Durable. Tasuke means help or assistance.
+Tasuke is a self-hosted personal assistant built with TypeScript and Pi Durable. One process owns the journal. The CLI, web dashboard and optional messaging adapters connect to that process. An operator can review actions before they run, inspect saved facts, activate skill revisions and schedule background work.
 
-## First conversation
+## Start locally
 
-Use Node 24.12+ and pnpm 11.25.0. Supply OPENAI_API_KEY through your shell or secrets manager. Model calls may incur charges.
+Use Node.js 24.12 or newer and pnpm 11.25.0. Provide OPENAI_API_KEY in the daemon environment through a secret manager. Model requests can incur charges. The tests use an offline provider.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm check
-pnpm test
-pnpm start "My project is called Tasuke."
-pnpm start "What is my project called?"
-```
-
-The CLI owns one local conversation in ~/.tasuke/session.sqlite. Use one process at a time. Treat the database as private, unencrypted conversation history. TASUKE_HOME points to an alternate directory. TASUKE_MODEL selects the initial OpenAI model for a new conversation (default gpt-5-mini).
-
-If interrupted, retry the same prompt with the printed ID to reconnect to the original submission.
-
-```sh
-TASUKE_REQUEST_ID=example-001 pnpm start "Tell me about Ueno."
-```
-
-Only reuse an ID for the same request. An interrupted provider call may be repeated and charged again. Tests use Pi's offline faux provider and temporary SQLite journals, including a subprocess that exits during generation.
-
-## Remote CLI
-
-HTTP and CLI clients share one primary conversation. Telegram chats have separate conversations. Anyone with the token can access that conversation and spend the provider budget. Use this for one trusted user. Run the server on a host with OPENAI_API_KEY configured, and store the generated token securely for the client.
-
-```sh
+pnpm build
 export TASUKE_TOKEN="$(openssl rand -hex 32)"
 pnpm daemon
 ```
 
-The server listens on 127.0.0.1 port 4381 by default. Override the port with TASUKE_PORT. Keep it on loopback. From a second machine, run an SSH tunnel in a separate terminal, replacing user@host with your SSH destination.
+Keep the generated token in your secret manager. Open [the dashboard](http://127.0.0.1:4381) and enter the token. The web shell is public on the loopback listener. All data, control and health routes require a Bearer token. The browser keeps it in memory until reload. Every holder has operator access. Keep the daemon off the public internet.
 
-```sh
-ssh -NT -L 127.0.0.1:4381:127.0.0.1:4381 user@host
-```
+1. In Chat, ask Tasuke to use the remember tool to save a preference. Review the exact proposal under Approvals. Approve once, then search Memory for the fact.
+2. In Tasks, select reviewer and paste a change for review. Inspect its output in Tasks. Jobs are isolated and receive only the supplied prompt and profile.
+3. In Skills, add a named Markdown procedure, inspect the draft and activate it. Ask Tasuke to load the skill by name. Activating an older version rolls back.
+4. In Schedules, enter a five-field cron expression such as `0 8 * * 1-5` and a time zone such as `Asia/Tokyo`. Completed runs appear under Tasks.
 
-From the client checkout with dependencies installed, set TASUKE_TOKEN to the same value through your secret manager. The client needs no model key. Skip the SSH tunnel when testing on the same machine.
+### CLI
+
+With the daemon running, set the same TASUKE_TOKEN on the client. To access a remote host, first forward its loopback port using `ssh -NT -L 127.0.0.1:4381:127.0.0.1:4381 user@host`.
 
 ```sh
 export TASUKE_URL=http://127.0.0.1:4381
-pnpm start "What is my project called?"
+pnpm start "Summarize what you remember about my project."
 ```
 
-On disconnect the daemon continues working. To reconnect, repeat the same command with TASUKE_REQUEST_ID set to the printed ID. The ID identifies the original submission even if the text changes. A retry receives the latest available text, then new snapshots. Short responses may arrive in one event. After a daemon crash, restart with the same TASUKE_HOME to resume pending work.
+Without TASUKE_URL, the CLI opens the local journal itself and requires OPENAI_API_KEY. Stop the daemon first. A local interactive terminal prompts for approval. Noninteractive local execution denies gated actions. Scheduled and delegated jobs run when the daemon is active. With the remote CLI, approve in the dashboard or via the designated Telegram operator.
 
-## Telegram private chats
+On disconnect retry the same prompt with the printed ID in TASUKE_REQUEST_ID. The original submission wins even if the prompt changes. After a crash restart with the same data directory. Retried provider calls can incur additional charges.
 
-Telegram is disabled by default. Use a dedicated bot from [BotFather](https://t.me/BotFather) with no webhook and no other polling process. Configure the daemon with OPENAI_API_KEY and TASUKE_TOKEN as above. Supply TASUKE_TELEGRAM_TOKEN from your secrets manager, then replace the example Telegram user ID below with your numeric ID. Never commit either token.
+## Architecture
+
+```mermaid
+flowchart TD
+  Web[React dashboard] --> API[Fastify gateway]
+  CLI[Remote CLI] --> API
+  API --> Pi[Pi Durable]
+  Channels[Telegram, Slack, Discord] --> Pi
+  Pi --> Journal[(Pi journal)]
+  Pi --> Policy[Tool policy]
+  Policy --> Services[Memory, skills, delegation]
+  Policy --> Execution[Docker SBX and MCP]
+  Services --> DB[(Application SQLite)]
+  DB --> Workers[Scheduler and workers]
+  Workers --> Pi
+```
+
+| Location | Responsibility |
+| --- | --- |
+| apps/server, apps/web, apps/cli | Daemon, React dashboard, terminal client |
+| packages/runtime, agents, tools, permissions | Pi harness, profiles, tool declarations and durable approval signals |
+| packages/gateway, channels | HTTP controls, streaming client, direct messages and Telegram operator queue |
+| packages/database, memory, skills, scheduler | SQLite migrations, FTS5, versioned Markdown and cron jobs |
+| packages/sandbox/sbx, mcp, credentials | Isolated commands, MCP client and process environment filtering |
+| packages/config, observability | Validation, OpenTelemetry spans and activity reporting |
+| kits, skills, migrations, tests | SBX mixins, examples, schema, recovery and end-to-end checks |
+
+The primary conversation serves the CLI, dashboard and Telegram operator's /ask command. Ordinary direct messages have separate histories and no owner tools. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory writes, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
+
+The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The prompt includes the eight latest facts and a list of active skill names. FTS5 supports additional recall. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
+
+The worker pool runs up to three independent Pi conversations for researcher, developer and reviewer profiles. These are model-only roles. Supply source material in the prompt. To execute code, use the primary conversation's approved SBX tool. Scheduled jobs use a unique schedule/time key, coalesce missed intervals into one run and reuse their submission on recovery. Activity counts final response usage observed by the host. Intermediate turns, retries and interrupted waits can make actual costs higher.
+
+## Optional connections
+
+Set only the variables you need and restart the daemon. Never commit tokens. Connections can send prompts or tool arguments to third parties.
+
+| Variable | Purpose |
+| --- | --- |
+| TASUKE_HOME | Data directory, default ~/.tasuke |
+| TASUKE_MODEL | Initial OpenAI model for new conversations, default gpt-5-mini |
+| TASUKE_PORT | Loopback port, default 4381 |
+| TASUKE_TELEGRAM_TOKEN, TASUKE_TELEGRAM_USERS | Dedicated bot token and comma-separated numeric user IDs, no spaces |
+| TASUKE_TELEGRAM_OPERATOR | One allowed ID with full access to the primary conversation, task results and approvals |
+| TASUKE_DISCORD_TOKEN, TASUKE_DISCORD_USERS | Discord bot token and comma-separated user IDs for direct messages |
+| TASUKE_SLACK_TOKEN, TASUKE_SLACK_APP_TOKEN | Slack bot token and Socket Mode app token |
+| TASUKE_SLACK_TEAM, TASUKE_SLACK_USERS | One Slack team ID and comma-separated allowed user IDs |
+| TASUKE_MCP_URL, TASUKE_MCP_TOKEN | One trusted Streamable HTTP endpoint and optional bearer credential. Use HTTPS or loopback at 127.0.0.1 |
+| TASUKE_SBX | Set to 1 to offer Docker Sandboxes execution |
+| TASUKE_SBX_GENERAL, TASUKE_SBX_DEVELOPER, TASUKE_SBX_BROWSER | Operator-provided base kit references, each defaulting to shell |
+
+### Messaging
+
+Create a dedicated bot with [BotFather](https://t.me/BotFather). Use no webhook or competing polling consumer. Allowlisted private text messages are processed, including queued messages. Send /start to test connectivity and /new to switch to a fresh private history. The designated operator can use these commands.
+
+| Command | Effect |
+| --- | --- |
+| /ask followed by text | Queue work in the primary conversation while the bot continues receiving decisions |
+| /approvals | List pending tools and arguments |
+| /approve ID or /deny ID | Decide a single action |
+| /tasks or /result ID | Inspect recent jobs or retrieve a result |
+
+Configuring an operator forwards approval details to that Telegram account. Only designate your own trusted ID. Ordinary Telegram replies checkpoint chunks. A crash between sending and saving a checkpoint may repeat a message. Operator replies retry as whole messages. A slow ordinary conversation may delay polling.
+
+For Slack enable Socket Mode and direct message events for your app. For Discord configure a bot that accepts DMs. Both adapters support /new. Delivery for Slack and Discord is best effort. These credentials do not grant access to owner controls.
+
+### Docker Sandboxes
+
+Install [Docker Sandboxes](https://docs.docker.com/reference/cli/sbx/) on the daemon host. Use trusted base kits that provide sh and any tools required by the task. The three local mixins add guidance. The browser mixin requires a browser-equipped base for automation. Check the live path before enabling the integration.
 
 ```sh
-export TASUKE_TELEGRAM_USERS=123456789
-pnpm daemon
+sbx version
+TASUKE_TEST_SBX=1 node --test tests/integration/platform.test.ts
 ```
 
-For additional trusted users, separate IDs with commas and no spaces. Only private text messages from allowed senders are processed. The bot ignores groups, other bots and attachments. Messages go to the configured model provider. Allowed users share the provider budget.
+The adapter creates a unique sandbox from an empty temporary working directory, runs a foreground command and removes the sandbox. There is no host shell fallback. Each call is disposable. Include clone, build, test and patch output in the same command. No persistent workspace, automatic private Git authentication or artifact export is provided. Command output is limited to the final 30,000 characters. Each CLI operation has a three-minute timeout. Review network and credential settings on the SBX host before enabling it. Check Sandboxes for interrupted creation or failed cleanup.
 
-1. Send /start in a private chat to verify routing without calling the model.
-2. Send a short question. Restart the daemon and ask a follow-up to verify continuity.
-3. Use /new to switch to a fresh conversation. Earlier history remains on disk.
+## Development and operations
 
-The daemon uses outbound long polling. It will process pending messages, so use a fresh bot if the old queue may contain unwanted requests. One consumer processes updates sequentially. A slow model call or Telegram retry delays later messages. Long replies are sent in plain text chunks. Failed sends retry with backoff except permanent HTTP 400 or 403 rejections. A crash between Telegram accepting a chunk and the local checkpoint may repeat that chunk.
-
-The Telegram cursor and chat mappings live in telegram.sqlite. Stop the daemon and back up or restore the entire TASUKE_HOME directory together. Mixing mappings and conversations from different snapshots risks routing a chat to the wrong history.
-
-## HTTP contract
-
-All routes require a Bearer token. Use GET /health to check availability. POST /v1/ask accepts a JSON body up to 64 KiB.
-
-```json
-{"requestId":"example-001","content":"Tell me about Ueno."}
+```sh
+pnpm verify
+CHROMIUM_PATH=/path/to/chromium pnpm verify
 ```
 
-The SSE stream carries JSON strings. The request event confirms durable admission. Each partial replaces the current text. The done event contains the complete answer. An error event indicates failure even if the stream opened with HTTP 200. Clients reconnect by repeating the POST. There is no separate replay log.
+Verification runs TypeScript checks, the web build and Node tests. Browser testing skips without a Chromium binary. The SBX smoke test is opt-in. The other tests need no external credentials. They cover abrupt interruption, duplicate submissions, approval recovery, routing, scheduler recovery, FTS edits, skill rollback, a local MCP service and simulated sandbox execution.
 
-## Architecture and next steps
+The daemon stores unencrypted private data. Restrict access to TASUKE_HOME. Back up the whole directory while the daemon is stopped, including session.sqlite, session.sqlite.app.sqlite and telegram.sqlite. Restore them together. The database package applies idempotent migrations. An exclusive SQLite lock protects against a second local writer. Keep a backup before upgrading experimental Pi dependencies.
 
-The standalone CLI and daemon share src/runtime.ts and use an exclusive SQLite lock in the data directory. Pi Durable owns submissions, deduplication, generation and recovery. The HTTP server watches committed state filtered by submission ID. Disconnecting cancels only the client's wait. The model has no filesystem or shell tools.
+The operator API exposes GET /health, GET /v1/state, POST /v1/control and POST /v1/ask. Use JSON bodies. The ask route takes content and requestId. Stream events are request, partial, done and error. Each partial is a replacement snapshot. Reconnect by repeating the POST with the original ID. See packages/gateway/control.ts for the control actions.
 
-1. Add approval gates. Verify approvals survive a restart and cannot cross identities.
-2. Route coding tools through Docker SBX with per-project workspaces. Keep credentials and journals on the host. Verify workspace recovery before retrying writes.
-3. Add searchable memory, reviewed skills and scheduled tasks in a separate application database.
+Tasuke is designed for one trusted operator. There is no multi-tenant administration, built-in secrets vault or provider spending cap. The default OpenTelemetry API needs a host exporter to send spans.

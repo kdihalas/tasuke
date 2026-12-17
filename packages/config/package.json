@@ -1,0 +1,8 @@
+{
+  "name": "@tasuke/config",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

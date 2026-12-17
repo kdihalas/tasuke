@@ -1,0 +1,14 @@
+{
+  "name": "@tasuke/scheduler",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tasuke/agents": "workspace:*",
+    "@tasuke/config": "workspace:*",
+    "@tasuke/database": "workspace:*",
+    "croner": "^10"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

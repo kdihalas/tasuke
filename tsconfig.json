@@ -1,8 +1,13 @@
 {
   "compilerOptions": {
-    "strict": true, "noEmit": true, "target": "ES2024",
-    "module": "NodeNext", "allowImportingTsExtensions": true,
-    "skipLibCheck": true, "erasableSyntaxOnly": true
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2024",
+    "module": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "erasableSyntaxOnly": true,
+    "jsx": "react-jsx"
   },
-  "include": ["src", "test"]
+  "include": ["apps", "packages", "tests"]
 }

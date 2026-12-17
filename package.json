@@ -1,26 +1,30 @@
 {
   "name": "tasuke",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
     "node": ">=24.12"
   },
   "scripts": {
-    "start": "node src/cli.ts",
-    "daemon": "node src/daemon.ts",
-    "test": "node --test test/*.test.ts",
-    "check": "tsc --noEmit"
+    "start": "node apps/cli/cli.ts",
+    "daemon": "node apps/server/daemon.ts",
+    "test": "node --test --test-concurrency=2 tests/*/*.test.ts",
+    "check": "tsc --noEmit",
+    "build": "node apps/web/build.ts",
+    "verify": "pnpm check && pnpm build && pnpm test"
   },
   "dependencies": {
-    "@earendil-works/chord": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
-    "@earendil-works/pi-durable": "1.10.0",
-    "fastify": "^5.12.10"
+    "@modelcontextprotocol/sdk": "^1.26.0"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.55.0",
     "typescript": "~5.9.3"
   }
 }

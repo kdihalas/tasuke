@@ -1,0 +1,8 @@
+{
+  "name": "@tasuke/agents",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

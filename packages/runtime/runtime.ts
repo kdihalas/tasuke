@@ -1,0 +1,192 @@
+import { database } from "@tasuke/database/index.ts";
+import { extension } from "@tasuke/tools/index.ts";
+import { seed } from "@tasuke/skills/index.ts";
+import { decision } from "@tasuke/permissions/index.ts";
+import { tracer } from "@tasuke/observability/index.ts";
+import type { TaskId } from "@earendil-works/pi-durable";
+import {
+  BACKGROUND_CONTEXT as ctx,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
+import { createModels, type Provider } from "@earendil-works/pi-ai/models";
+import {
+  type LiveState,
+  AssistantEntry,
+  createRegistry,
+  Harness,
+} from "@earendil-works/pi-durable";
+import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
+
+export async function openAssistant(
+  path: string,
+  provider: Provider,
+  model: { provider: string; modelId: string },
+) {
+  const db = database(path + ".app.sqlite");
+  seed(db);
+  db.prepare(
+    "UPDATE approvals SET status='pending' WHERE status='sending'",
+  ).run();
+  db.prepare(
+    "UPDATE sandboxes SET state='cleanup_needed' WHERE state IN ('running','creating')",
+  ).run();
+  const registry = createRegistry();
+  let owner = -1;
+  registry.install(extension(db, () => owner));
+  const models = createModels();
+  models.setProvider(provider);
+  const storage = await openNodeSqliteStorage(path);
+  const harness = await Harness.open(storage, { models, registry }, ctx);
+  try {
+    const primary = await harness.root(ctx, { agent: { model } });
+    owner = primary.id;
+    await primary.configure({ maxTurns: 12 }, ctx);
+    harness.resume();
+    return {
+      db,
+      async decide(id: string, allow: boolean, actor: string) {
+        const row = db
+          .prepare(
+            "UPDATE approvals SET status='sending',actor=? WHERE id=? AND status='pending' AND expires>? AND conversation=? RETURNING task",
+          )
+          .get(actor, id, Date.now(), owner);
+        if (!row) throw new Error("No pending approval");
+        try {
+          const status = await harness.signal(
+            Number(row.task) as TaskId,
+            decision,
+            id,
+            { allow },
+            ctx,
+          );
+          const ok = status === "delivered" || status === "duplicate";
+          db.prepare(
+            "UPDATE approvals SET status=? WHERE id=? AND status='sending'",
+          ).run(ok ? (allow ? "approved" : "denied") : "closed", id);
+          db.audit("approval." + status, id);
+          if (!ok) throw new Error("Closed");
+        } finally {
+          db.prepare(
+            "UPDATE approvals SET status='pending' WHERE id=? AND status='sending'",
+          ).run(id);
+        }
+      },
+      async abort(id?: number) {
+        const chat =
+          id === undefined
+            ? primary
+            : await harness.conversation(id as typeof primary.id, ctx);
+        if (chat) await chat.abort(ctx);
+      },
+      async createConversation(instructions = "You are Tasuke.") {
+        const chat = await harness.createConversation(
+          {
+            ownership: { kind: "ownerless" },
+            agent: { model, instructions, tools: [], maxTurns: 4 },
+          },
+          ctx,
+        );
+        return chat.id;
+      },
+      async ask(
+        content: string,
+        requestId: string,
+        options: {
+          partial?: (text: string) => void;
+          signal?: AbortSignal;
+          conversationId?: number;
+          admitted?: () => void;
+        } = {},
+      ) {
+        if (!content.trim() || !requestId.trim())
+          throw new Error("Empty prompt or request ID");
+        const root =
+          options.conversationId === undefined
+            ? primary
+            : await harness.conversation(
+                options.conversationId as typeof primary.id,
+                ctx,
+              );
+        if (!root) throw new Error("Unknown conversation");
+        const submission = await root.submit(
+          { type: "input", content, requestId },
+          ctx,
+        );
+        if (root.id === owner)
+          db.prepare(
+            "INSERT OR IGNORE INTO messages(request,prompt,created) VALUES(?,?,?)",
+          ).run(requestId, content, Date.now());
+        options.admitted?.();
+        const { partial, signal } = options;
+        const watch = partial ? await root.watch(ctx) : undefined;
+
+        const span = tracer.startSpan("tasuke.await");
+        try {
+          if (watch && partial && !signal?.aborted) {
+            let last = "";
+            function render(value: unknown) {
+              const live = value as LiveState;
+              if (!live.run?.inputs.includes(submission.id)) return;
+              const text = live.generation?.message?.content
+                .filter((p) => p.type === "text")
+                .map((p) => p.text)
+                .join("\n");
+              if (text && text !== last) {
+                last = text;
+                partial?.(text);
+              }
+            }
+            render(watch.value.docs["pi.live"]);
+            watch.start(async (call) => {
+              if (call.kind === "value") render(call.value.docs["pi.live"]);
+            });
+          }
+          const result = await submission.wait(
+            signal ? withAbortSignal(signal, ctx) : ctx,
+          );
+          if (result.status !== "done" || result.type !== "input") {
+            throw new Error("Submission ended with " + result.status);
+          }
+          const entry = await root.commit(
+            (tx) => tx.entry(AssistantEntry, result.answer),
+            ctx,
+          );
+          const message = entry?.model?.[0];
+          if (message?.role !== "assistant")
+            throw new Error("Missing assistant response");
+          const answer = message.content
+            .filter((part) => part.type === "text")
+            .map((part) => part.text)
+            .join("\n");
+          if (root.id === owner)
+            db.prepare("UPDATE messages SET answer=? WHERE request=?").run(
+              answer,
+              requestId,
+            );
+          db.prepare("INSERT OR IGNORE INTO usage VALUES(?,?,?,?,?)").run(
+            result.answer,
+            message.model,
+            message.usage.input,
+            message.usage.output,
+            message.usage.cost.total,
+          );
+          return answer;
+        } finally {
+          span.end();
+          await watch?.stop();
+        }
+      },
+      close: async () => {
+        try {
+          await harness.close(ctx);
+        } finally {
+          db.close();
+        }
+      },
+    };
+  } catch (error) {
+    await harness.close(ctx);
+    db.close();
+    throw error;
+  }
+}

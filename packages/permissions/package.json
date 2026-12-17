@@ -1,0 +1,13 @@
+{
+  "name": "@tasuke/permissions",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@earendil-works/pi-durable": "1.10.0",
+    "@earendil-works/pi-schema": "1.10.0",
+    "@tasuke/database": "workspace:*"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

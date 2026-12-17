@@ -1,0 +1,11 @@
+{
+  "name": "@tasuke/mcp",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.26.0"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

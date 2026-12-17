@@ -1,0 +1,17 @@
+{
+  "name": "@tasuke/server",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tasuke/discord": "workspace:*",
+    "@tasuke/gateway": "workspace:*",
+    "@tasuke/runtime": "workspace:*",
+    "@tasuke/scheduler": "workspace:*",
+    "@tasuke/slack": "workspace:*",
+    "@tasuke/telegram": "workspace:*",
+    "fastify": "^5.12.10"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

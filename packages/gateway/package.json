@@ -1,0 +1,17 @@
+{
+  "name": "@tasuke/gateway",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*.ts": "./*.ts"
+  },
+  "dependencies": {
+    "@tasuke/runtime": "workspace:*",
+    "@tasuke/scheduler": "workspace:*",
+    "@tasuke/memory": "workspace:*",
+    "@tasuke/skills": "workspace:*",
+    "@tasuke/sbx": "workspace:*",
+    "@tasuke/config": "workspace:*",
+    "@tasuke/agents": "workspace:*"
+  }
+}

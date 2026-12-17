@@ -1,0 +1,11 @@
+{
+  "name": "@tasuke/database",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "drizzle-orm": "^0.45.0"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@tasuke/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tasuke/gateway": "workspace:*",
+    "esbuild": "^0.28.2",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  },
+  "scripts": {
+    "build": "cd ../.. && node apps/web/build.ts"
+  }
+}

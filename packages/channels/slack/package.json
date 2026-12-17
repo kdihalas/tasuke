@@ -1,0 +1,13 @@
+{
+  "name": "@tasuke/slack",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@slack/bolt": "^4",
+    "@tasuke/credentials": "workspace:*",
+    "@tasuke/gateway": "workspace:*"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

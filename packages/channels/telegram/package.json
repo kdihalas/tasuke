@@ -1,0 +1,12 @@
+{
+  "name": "@tasuke/telegram",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tasuke/gateway": "workspace:*",
+    "@tasuke/runtime": "workspace:*"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}

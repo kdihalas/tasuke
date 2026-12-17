@@ -1,2 +1,8 @@
 allowBuilds:
   protobufjs: false
+  esbuild: true
+packages:
+  - 'apps/*'
+  - 'packages/*'
+  - 'packages/channels/*'
+  - 'packages/sandbox/*'

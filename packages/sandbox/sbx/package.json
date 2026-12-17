@@ -1,0 +1,14 @@
+{
+  "name": "@tasuke/sbx",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@tasuke/config": "workspace:*",
+    "@tasuke/credentials": "workspace:*",
+    "@tasuke/database": "workspace:*",
+    "execa": "^9"
+  },
+  "exports": {
+    "./*.ts": "./*.ts"
+  }
+}
