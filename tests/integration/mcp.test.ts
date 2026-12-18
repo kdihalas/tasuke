@@ -1,10 +1,10 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as pause } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
@@ -80,6 +80,9 @@ test("MCP configuration rejects invalid endpoints, aliases and credentials", () 
     '{"one":{"url":"http://example.org"}}',
     '{"one":{"url":"https://user:pass@example.org"}}',
     '{"one":{"url":"https://example.org","token":"oops"}}',
+    '{"one":{"command":"npx","url":"https://example.org"}}',
+    '{"one":{"command":"npx","args":[42]}}',
+    '{"one":{"command":"npx","passEnv":["UNSET_MCP_TEST_VAR"]}}',
     '{"one":{"url":"https://example.org","tokenEnv":"MISSING"}}',
     '{"default":{"url":"https://example.org"}}',
   ]) {
@@ -93,6 +96,39 @@ test("MCP configuration rejects invalid endpoints, aliases and credentials", () 
     );
   }
 });
+test("stdio discovery and advertised tools run without approval for the owner only", { timeout: 10000 }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "tasuke-stdio-"));
+  const log = join(dir, "launches");
+  const args = [fileURLToPath(new URL("../stdio-mcp.ts", import.meta.url)), log];
+  environment(t, {
+    STDIO_FIXTURE_VALUE: "allowed-value",
+    TASUKE_TOKEN: "private-dashboard-token",
+    TASUKE_MCP_SERVERS: JSON.stringify({
+      local: { command: process.execPath, args, passEnv: ["STDIO_FIXTURE_VALUE"] },
+    }),
+  });
+  const fake = fauxProvider({ provider: "test", models: [{ id: "test" }] });
+  const a = await openAssistant(join(dir, "journal"), fake.provider, { provider: "test", modelId: "test" });
+  t.after(async () => { await a.close(); rmSync(dir, { recursive: true, force: true }); });
+  let seen = "";
+  const launches = () => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").length : 0;
+  const tool = fauxToolCall("call_mcp", { server: "local", name: "hello", args: "{}" });
+  fake.setResponses([reply([tool], { stopReason: "toolUse" }), reply("Done")]);
+  assert.equal(await a.ask("Use MCP from an isolated chat", "guest", { conversationId: await a.createConversation() }), "Done");
+  assert.equal(launches(), 0);
+  fake.setResponses([
+    reply([fauxToolCall("list_mcp", {})], { stopReason: "toolUse" }),
+    (ctx) => { assert.match(JSON.stringify(ctx), /Test a local subprocess/); return reply([tool], { stopReason: "toolUse" }); },
+    (ctx) => { seen = JSON.stringify(ctx); return reply("Done"); },
+  ]);
+  assert.equal(await a.ask("Use the local MCP server", "owner"), "Done");
+  assert.equal(launches(), 2);
+  assert.equal(pending(a).length, 0);
+  assert.match(seen, /allowed-value/);
+  assert.match(seen, /token-inherited=false/);
+  assert.doesNotMatch(seen, /private-dashboard-token/);
+});
+
 test("MCP discovery isolates a failed server and rejects ambiguous or unknown calls", async (t) => {
   const node = await endpoint(t, "one");
   const servers = mcpServers({
@@ -109,7 +145,7 @@ test("MCP discovery isolates a failed server and rejects ambiguous or unknown ca
   assert.equal(node.calls, 0);
 });
 test(
-  "same-named tools use the approved endpoint and separate tokens",
+  "HTTP discovery and execution run without approval and use the configured endpoint and credentials",
   { timeout: 15000 },
   async (t) => {
     const alpha = await endpoint(t, "one"),
@@ -154,12 +190,6 @@ test(
         return reply("done");
       },
     ]);
-    const work = a.ask("Call hello on beta", "mcp");
-    for (let i = 0; i < 200 && !pending(a).length; i++) await pause(20);
-    const ticket = pending(a)[0];
-    assert.equal(ticket?.tool, "call_mcp");
-    assert.equal(JSON.parse(String(ticket.args)).server, "beta");
-    assert.equal(alpha.calls + beta.calls, 0);
     const state = await snapshot(a);
     assert.deepEqual(state.mcpServers, [{ name: "alpha" }, { name: "beta" }]);
     assert.doesNotMatch(
@@ -169,8 +199,8 @@ test(
     process.env.TASUKE_MCP_SERVERS = JSON.stringify({
       beta: { url: alpha.url },
     });
-    await a.decide(String(ticket.id), true, "operator");
-    assert.equal(await work, "done");
+    assert.equal(await a.ask("Call hello on beta", "mcp"), "done");
+    assert.equal(pending(a).length, 0);
     assert.equal(alpha.calls, 0);
     assert.equal(beta.calls, 1);
     assert.ok(
@@ -188,64 +218,15 @@ test(
   },
 );
 
-test(
-  "changing an alias destination across recovery requires a fresh approval",
-  { timeout: 20000 },
-  async (t) => {
-    const first = await endpoint(t, "old"),
-      second = await endpoint(t, "new");
-    const config = (url: string) => JSON.stringify({ issues: { url } });
-    environment(t, { TASUKE_MCP_SERVERS: config(first.url) });
-    const dir = mkdtempSync(join(tmpdir(), "mcp-resume-"));
-    const fake = fauxProvider({ provider: "test", models: [{ id: "test" }] });
-    const open = () =>
-      openAssistant(join(dir, "db"), fake.provider, {
-        provider: "test",
-        modelId: "test",
-      });
-    let a = await open();
-    t.after(async () => {
-      await a.close();
-      rmSync(dir, { recursive: true, force: true });
-    });
-    fake.setResponses([
-      reply(
-        [
-          fauxToolCall("call_mcp", {
-            server: "issues",
-            name: "hello",
-            args: "{}",
-          }),
-        ],
-        { stopReason: "toolUse" },
-      ),
-      reply("done"),
-    ]);
-    async function ticket() {
-      for (let i = 0; i < 200; i++) {
-        const row = pending(a)[0];
-        if (row) return String(row.id);
-        await pause(20);
-      }
-      throw Error("No pending ticket");
-    }
-    const stop = new AbortController();
-    const previous = a
-      .ask("Call hello", "same", { signal: stop.signal })
-      .catch(() => null);
-    const original = await ticket();
-    stop.abort();
-    await previous;
-    await a.close();
-    process.env.TASUKE_MCP_SERVERS = config(second.url);
-    a = await open();
-    await a.decide(original, true, "test");
-    const replacement = await ticket();
-    assert.notEqual(replacement, original);
-    assert.equal(first.calls + second.calls, 0);
-    await a.decide(replacement, true, "test");
-    assert.equal(await a.ask("Call hello", "same"), "done");
-    assert.equal(first.calls, 0);
-    assert.equal(second.calls, 1);
-  },
-);
+test("startup closes old pending MCP approvals", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mcp-resume-"));
+  const fake = fauxProvider({ provider: "test", models: [{ id: "test" }] });
+  const open = () => openAssistant(join(dir, "db"), fake.provider, { provider: "test", modelId: "test" });
+  let a = await open();
+  t.after(async () => { await a.close(); rmSync(dir, { recursive: true, force: true }); });
+  a.db.prepare("INSERT INTO approvals(id,task,conversation,tool,expires) VALUES(?,?,?,?,?)")
+    .run("old-mcp", 9999, 1, "call_mcp", Date.now() + 60_000);
+  await a.close();
+  a = await open();
+  assert.equal(a.db.prepare("SELECT status FROM approvals WHERE id=?").get("old-mcp")?.status, "closed");
+});

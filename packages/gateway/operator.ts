@@ -4,7 +4,7 @@ import type { Media, Input } from "./media.ts";
 import { action, pending, type Assistant } from "./control.ts";
 
 export const ownerHelp =
-  "Tasuke 助け · Owner\nSend text, voice, a photo or a text file. Your default chat shares memory and tools with web and CLI.\n/main · return to primary\n/new · isolated chat\n/session name · open isolated chat\n/sessions · list chats\n/ask text · ask primary once\n/tasks · recent work\n/result ID · view result\n/cancel ID · stop job\n/approvals · pending actions\n/approve ID or /deny ID\n/schedules · list recurring jobs\n/unschedule ID · stop future runs\n/briefings on or off · scheduled results\n/consolidate · suggest a profile preference from saved facts";
+  "Tasuke 助け · Owner\nSend text, voice, a photo or a text file. Your default chat shares memory and tools with web and CLI.\n/main · return to primary\n/reset · start primary with fresh context\n/new · isolated chat\n/session name · open isolated chat\n/sessions · list chats\n/ask text · ask primary once\n/tasks · recent work\n/result ID · view result\n/cancel ID · stop job\n/approvals · pending actions\n/approve ID or /deny ID\n/schedules · list recurring jobs\n/unschedule ID · stop future runs\n/briefings on or off · scheduled results\n/consolidate · suggest a profile preference from saved facts";
 export function splitReply(text: string, limit = 4000) {
   const parts: string[] = [];
   let part = "";
@@ -100,9 +100,17 @@ export function operator(
         return "Use /ask followed by a request for the primary assistant.";
       return queue(prompt, update, undefined, true);
     }
-    if (cmd === "/main") {
+    if (cmd === "/main" || cmd === "/reset") {
+      if (cmd === "/reset") {
+        if (db.prepare(
+          "SELECT 1 FROM requests r LEFT JOIN delivery d ON d.id=r.id WHERE r.owner=? AND r.answer IS NULL AND d.conversation IS NULL LIMIT 1",
+        ).get(owner)) return "Wait for pending primary messages here to finish, then retry /reset.";
+        await a.resetPrimary();
+      }
       db.prepare("UPDATE mobile SET active=NULL WHERE owner=?").run(owner);
-      return "Back in the primary conversation.";
+      return cmd === "/reset"
+        ? "Back in primary. Context reset at the next turn boundary. Saved memory and history are kept."
+        : "Back in the primary conversation.";
     }
     if (cmd === "/new" || cmd === "/session") {
       const name = id ?? (cmd === "/new" ? "chat-" + update : "");

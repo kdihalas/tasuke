@@ -111,7 +111,7 @@ flowchart TD
 | packages/config, observability | Validation, OpenTelemetry spans and activity reporting |
 | kits, skills, migrations, tests | SBX mixins, examples, schema, recovery and end-to-end checks |
 
-The CLI, dashboard and default operator chats on Discord and Telegram share the primary conversation. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory and identity writes, recurring briefings, skill drafts, delegation, sandbox commands and MCP execution wait for an explicit decision. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
+The CLI, dashboard and default operator chats on Discord and Telegram share the primary conversation. Ordinary direct messages have separate histories and read-only access to bundled skills. The primary assistant can read memory, inspect jobs, discover MCP tools and load active skills. Model-proposed memory and identity writes, recurring briefings, skill drafts, delegation and sandbox commands wait for an explicit operator decision. MCP discovery and execution do not ask for approval. Unrecognized tools are blocked. The gate binds a decision to the task, arguments and relevant endpoint configuration. Decisions expire after 24 hours. Cancelling a wait does not undo an external action.
 
 The assistant can propose reusable procedures after complex tasks. Proposals require approval before storage and a separate operator action before activation. Skills are instructions, never auto-installed executables. The assistant retrieves up to four matching saved facts with FTS5. Use recall for additional searches. Forgetting a fact removes its search record. Earlier transcripts can still contain it.
 
@@ -158,14 +158,24 @@ Use the corresponding sections from [config.example.json](config.example.json) o
 | TASUKE_DISCORD_OPERATOR | One allowed numeric Discord user ID with access to the primary conversation, job results and approvals |
 | TASUKE_SLACK_TOKEN, TASUKE_SLACK_APP_TOKEN | Slack bot token and Socket Mode app token |
 | TASUKE_SLACK_TEAM, TASUKE_SLACK_USERS | One Slack team ID and comma-separated allowed user IDs |
-| TASUKE_MCP_SERVERS | JSON object mapping names to trusted Streamable HTTP endpoints and optional bearer token environment variable names |
+| TASUKE_MCP_SERVERS | JSON object mapping names to trusted Streamable HTTP endpoints or local stdio servers |
 | TASUKE_MCP_URL, TASUKE_MCP_TOKEN | Original single endpoint and optional bearer credential, registered as `default` |
 | TASUKE_SBX | Set to 1 to offer Docker Sandboxes execution |
 | TASUKE_SBX_GENERAL, TASUKE_SBX_DEVELOPER, TASUKE_SBX_BROWSER | Operator-provided base kit references, each defaulting to shell |
 
+### Web search with SearXNG
+
+Enable the `json` format under `search.formats` in SearXNG’s `settings.yml`. Set the full search endpoint in the Tasuke config and restart:
+
+```json
+{ "searxng": { "url": "http://127.0.0.1:8080/search" } }
+```
+
+`TASUKE_SEARXNG_URL` overrides this setting. Use HTTPS for a remote instance. The primary conversation can call `web_search` without approval; other conversations and specialists cannot. Queries go to SearXNG and can be forwarded to its configured engines, so keep private data out of them. Tasuke returns up to five results with links and snippets; it does not fetch the result pages.
+
 ### MCP servers
 
-Add the following section to your JSON file. Replace the sample URLs and set the referenced credentials.
+Add the following section to your JSON file. Replace the sample URLs and set the referenced credentials. Use only servers you trust.
 
 ```json
 {
@@ -179,11 +189,21 @@ Add the following section to your JSON file. Replace the sample URLs and set the
 }
 ```
 
-Names start with a lowercase ASCII letter and may contain lowercase letters, digits, hyphens and underscores up to 63 characters. Use HTTPS for remote endpoints. Plain HTTP is permitted only at `127.0.0.1`. Omit `token` for unauthenticated servers. The legacy `tokenEnv` field also works. The environment variable form accepts only `url` and optional `tokenEnv`. Keep credentials out of URLs. Invalid endpoints and missing referenced tokens prevent startup. If `TASUKE_MCP_URL` is set, leave `default` out of the JSON.
+Names start with a lowercase ASCII letter and may contain lowercase letters, digits, hyphens and underscores up to 63 characters. Use HTTPS for remote endpoints. Plain HTTP is permitted only at `127.0.0.1`. Omit `token` for unauthenticated servers. The legacy `tokenEnv` field also works. For HTTP entries, the environment variable form accepts only `url` and optional `tokenEnv`. Keep credentials out of URLs. Invalid endpoints and missing referenced tokens prevent startup. If `TASUKE_MCP_URL` is set, leave `default` out of the JSON.
+
+For a local stdio server, use `command` with optional `args` and `passEnv` (environment variable names, not secrets). For example, add an entry under `mcp.servers`:
+
+```json
+{ "command": "npx", "args": ["-y", "your-mcp-package@1.2.3"] }
+```
+
+Replace the example with a trusted, pinned package. Tasuke launches the binary directly, without a shell, and starts a fresh process for each discovery or call. Stdio servers are **not sandboxed**: they run as the Tasuke user. They get a small default environment plus any variables you name in `passEnv`; they can still access files the Tasuke user can read.
 
 Restart the daemon after changing registration or credentials. **Settings → MCP servers** lists configured names. To check connectivity, ask the primary assistant “List the tools on metrics” or “Show me the tools on all registered MCP servers.” Discovery runs concurrently, reports failures per server and supports filtering by name for large catalogs.
 
-The primary assistant calls `list_mcp` with an optional `server`. It calls `call_mcp` with `server`, `name` and a JSON object encoded in `args`. Only the original single-endpoint setup accepts an omitted server for calls. Each call requires approval. Review the server name, tool and arguments together. Changing the endpoint URL or token variable name invalidates the previous authorization for that target. Isolated chats and workers have no MCP access.
+The primary assistant calls `list_mcp` with an optional `server`. It calls `call_mcp` with `server`, `name` and a JSON object encoded in `args`. Only the original single-endpoint setup accepts an omitted server for calls. Neither operation asks for approval or receives a Jev risk check. Isolated chats and workers have no MCP access.
+
+Treat registration as permission to run any tool that server exposes. It may read or change data, send requests, or operate your logged-in browser without interrupting you. Register only trusted servers and prefer a separate browser profile. Old `readOnly` entries are accepted for compatibility but ignored. On upgrade, previously pending MCP approval requests are closed; submit a fresh request if needed.
 
 ### Messaging
 
@@ -212,6 +232,7 @@ Create a dedicated bot with [BotFather](https://t.me/BotFather). Set the three T
 | `/approvals`, `/approve ID`, `/deny ID` | Review pending actions or decide by text. |
 | `/session name`, `/sessions`, `/new` | Open or resume an isolated topic, list topics, or start a fresh one. |
 | `/main`, `/ask text` | Return to primary or send one primary request without switching. |
+| `/reset` | Return to primary and start fresh model context at the next turn boundary across all clients. Keeps stored history, memories, profiles, skills and schedules. |
 | `/tasks`, `/result ID`, `/cancel ID` | Inspect recent jobs, read a result or stop a queued or running background job. Job notifications include buttons when applicable. |
 | `/briefings on`, `/briefings off` | Include full scheduled results in notifications or return to status only. Delivery of full results defaults to off. |
 | `/schedules`, `/unschedule ID` | Review schedules or stop future runs. Existing jobs remain. |

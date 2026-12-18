@@ -9,3 +9,15 @@ export function identifier(value: unknown) {
   return id;
 }
 export const enabled = (key: string) => process.env[key] === "1";
+
+export function searxngEndpoint() {
+  const value = process.env.TASUKE_SEARXNG_URL;
+  if (value === undefined) return;
+  const url = URL.parse(value);
+  if (
+    !url || url.username || url.password || url.search || url.hash ||
+    (url.protocol !== "https:" &&
+      !(url.protocol === "http:" && ["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)))
+  ) throw Error("Invalid SearXNG URL: use HTTPS or loopback HTTP, without credentials, query or fragment");
+  return url.href;
+}

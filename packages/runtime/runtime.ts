@@ -79,6 +79,12 @@ export async function openAssistant(
     const primary = await harness.root(ctx, { agent: { model } });
     owner = primary.id;
     await primary.configure({ model, maxTurns: 12 }, ctx);
+    for (const row of db.prepare(
+      "SELECT id,task FROM approvals WHERE status='pending' AND tool IN ('list_mcp','call_mcp')",
+    ).all()) {
+      await harness.signal(Number(row.task) as TaskId, decision, String(row.id), { allow: false }, ctx);
+      db.prepare("UPDATE approvals SET status='closed' WHERE id=?").run(row.id);
+    }
     harness.resume();
     return {
       routingError: unavailable,
@@ -111,6 +117,9 @@ export async function openAssistant(
             "UPDATE approvals SET status='pending' WHERE id=? AND status='sending'",
           ).run(id);
         }
+      },
+      async resetPrimary() {
+        await primary.reset(undefined, ctx);
       },
       async abort(id?: number) {
         const chat =

@@ -18,13 +18,25 @@ const chat = z.strictObject({
   operator: id.optional(),
 });
 const kit = z.string().regex(/^[a-zA-Z0-9][\w./:@-]*$/);
-const endpoint = z
+const readOnly = z.array(z.strictObject({
+  name: text,
+  args: z.record(z.string(), z.unknown()),
+  description: text.max(240),
+})).optional();
+const httpEndpoint = z
   .strictObject({
     url: text,
     token: secret.optional(),
     tokenEnv: envName.optional(),
+    readOnly,
   })
   .refine((v) => !(v.token && v.tokenEnv));
+const stdioEndpoint = z.strictObject({
+  command: text,
+  args: z.array(z.string().regex(/^[^\0]*$/)).optional(),
+  passEnv: z.array(envName).optional(),
+  readOnly,
+});
 const schema = z.strictObject({
   dataDir: text.optional(),
   server: z
@@ -72,9 +84,10 @@ const schema = z.strictObject({
     .optional(),
   mcp: z
     .strictObject({
-      servers: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/), endpoint),
+      servers: z.record(z.string().regex(/^[a-z][a-z0-9_-]{0,62}$/), z.union([httpEndpoint, stdioEndpoint])),
     })
     .optional(),
+  searxng: z.strictObject({ url: text }).optional(),
   sandbox: z
     .strictObject({
       enabled: z.boolean(),
@@ -163,6 +176,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cli: boolean | 
   }
   set("TASUKE_PROVIDER", cfg.openai?.provider);
   set("TASUKE_MODEL", cfg.openai?.model);
+  set("TASUKE_SEARXNG_URL", cfg.searxng?.url);
   if ((env.TASUKE_PROVIDER ?? updates.TASUKE_PROVIDER) !== "openai-codex")
     credential("OPENAI_API_KEY", cfg.openai?.apiKey);
   credential("TYPESAFE_API_KEY", cfg.jev?.apiKey);
@@ -186,13 +200,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cli: boolean | 
   if (cfg.mcp && env.TASUKE_MCP_SERVERS === undefined) {
     const servers = Object.fromEntries(
       Object.entries(cfg.mcp.servers).map(
-        ([name, { url, token, tokenEnv }]) => {
+        ([name, endpoint]) => {
+          if ("command" in endpoint) return [name, endpoint];
+          let { url, token, tokenEnv, readOnly } = endpoint;
           if (typeof token === "string") {
             // Hex preserves case and distinguishes hyphens from underscores.
             tokenEnv = "TASUKE_MCP_SECRET_" + Buffer.from(name).toString("hex");
             set(tokenEnv, token);
           } else if (token) tokenEnv = token.env;
-          return [name, { url, tokenEnv }];
+          return [name, { url, tokenEnv, readOnly }];
         },
       ),
     );

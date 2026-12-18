@@ -1,4 +1,5 @@
 import { loadConfig, initConfig } from "@tasuke/config/file.ts";
+import { searxngEndpoint } from "@tasuke/config/index.ts";
 import { chatModel } from "@tasuke/runtime/local.ts";
 import { mcpServers } from "@tasuke/mcp/index.ts";
 import { telegramConfig } from "@tasuke/telegram/telegram.ts";
@@ -28,6 +29,7 @@ export function serverConfig() {
   )
     throw Error("Incomplete Slack configuration");
   mcpServers(env);
+  searxngEndpoint();
   return { file, token, port, telegram };
 }
 

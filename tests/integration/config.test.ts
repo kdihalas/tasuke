@@ -41,7 +41,8 @@ test("private starter is exclusive and startup can use a single JSON file", asyn
     jev: { apiKey: "inline-jev" },
     mcp: {
       servers: {
-        demo: { url: "https://demo.example/mcp", token: "private-token" },
+        demo: { url: "https://demo.example/mcp", token: "private-token", readOnly: [{ name: "status", args: {}, description: "Read public status" }] },
+        local: { command: "npx", args: ["-y", "test-fixture"], passEnv: ["TYPESAFE_API_KEY"] },
       },
     },
   });
@@ -57,7 +58,8 @@ test("private starter is exclusive and startup can use a single JSON file", asyn
   loadConfig(target);
   assert.equal(target.OPENAI_API_KEY, "inline-openai");
   assert.equal(target.TYPESAFE_API_KEY, "inline-jev");
-  assert.deepEqual(mcpServers(target).names, ["demo"]);
+  assert.deepEqual(mcpServers(target).names, ["demo", "local"]);
+  assert.deepEqual(JSON.parse(target.TASUKE_MCP_SERVERS!).local, { command: "npx", args: ["-y", "test-fixture"], passEnv: ["TYPESAFE_API_KEY"] });
   assert.ok(!target.TASUKE_MCP_SERVERS?.includes("private-token"));
 });
 test("Codex startup uses stored OAuth credentials without an OpenAI API key", async (t) => {
@@ -95,6 +97,7 @@ test("example supports overrides, arrays, MCP references and kit settings", () =
     TASUKE_SLACK_TOKEN: "fake",
     TASUKE_SLACK_APP_TOKEN: "fake",
     ISSUES_MCP_TOKEN: "secret",
+    TASUKE_SEARXNG_URL: "https://override.example.org/search",
   };
   loadConfig(env);
   assert.equal(env.TASUKE_PORT, "9999");
@@ -102,6 +105,7 @@ test("example supports overrides, arrays, MCP references and kit settings", () =
   assert.equal(env.TASUKE_DISCORD_OPERATOR, "1234567890123456789");
   assert.equal(env.TASUKE_SLACK_USERS, "U12345678");
   assert.equal(env.TASUKE_SBX, "0");
+  assert.equal(env.TASUKE_SEARXNG_URL, "https://override.example.org/search");
   assert.equal(env.TASUKE_SBX_BROWSER, "shell");
   assert.deepEqual(mcpServers(env).names, ["issues", "local"]);
 });

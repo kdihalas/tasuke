@@ -7,35 +7,31 @@ export const decision = defineSignal({
   version: 1,
   schema: obj({ allow: bool() }),
 });
-const read = new Set(["recall", "job_status", "list_mcp"]);
+const read = new Set(["recall", "job_status", "web_search"]);
 const ask = new Set([
   "remember",
   "append_identity",
   "schedule_briefing",
   "run_sandbox",
-  "call_mcp",
   "delegate",
   "consult",
   "propose_skill",
 ]);
-export function guard(
-  db: DB,
-  owner: () => number,
-  mcpBinding: (server: unknown) => string | undefined,
-) {
+export function guard(db: DB, owner: () => number) {
   return hook(ToolTask, {
     async beforeTool(call, api, context) {
       if (call.name === "list_skills" || call.name === "read_skill") return;
       if (api.conversationId !== owner())
         return { block: "Restricted conversation" };
+      if (call.name === "list_mcp" || call.name === "call_mcp") {
+        // Do not execute suspended calls from before MCP approvals were removed.
+        if (db.prepare("SELECT 1 FROM approvals WHERE task=? AND conversation=? AND tool=?")
+          .get(api.taskId, api.conversationId, call.name))
+          return { block: "Previous MCP request closed. Submit a fresh request." };
+        return;
+      }
       if (read.has(call.name)) return;
       if (!ask.has(call.name)) return { block: "No policy for tool" };
-      const target =
-        call.name === "call_mcp"
-          ? mcpBinding((call.arguments as { server?: unknown })?.server)
-          : null;
-      if (target === undefined)
-        return { block: "Specify a configured MCP server from list_mcp" };
       const args = JSON.stringify(call.arguments);
       const id = createHash("sha256")
         .update(
@@ -44,7 +40,7 @@ export function guard(
             api.taskId,
             call.name,
             args,
-            target,
+            null,
             call.name === "run_sandbox"
               ? ["general", "developer", "browser"].map(
                   (k) => process.env["TASUKE_SBX_" + k.toUpperCase()],

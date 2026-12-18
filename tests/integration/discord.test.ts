@@ -207,6 +207,35 @@ test("Discord separates guest and owner context, routes queued sessions across r
   );
   assert.ok(f.sent.every((m) => m.payload.allowedMentions.parse.length === 0));
 });
+test("Discord owner can reset shared primary context without deleting history", async (t) => {
+  const f = await fixture(t);
+  f.a.identity.save("USER.md", "profile-marker", f.a.identity.read("USER.md").revision);
+  const seen: string[] = [];
+  f.fake.setResponses(Array.from({ length: 3 }, () => (ctx) => {
+    seen.push(JSON.stringify(ctx));
+    return reply("Ready");
+  }));
+  await f.a.ask("old-primary-marker", "before-reset");
+  await f.send("queued-primary-marker");
+  await f.send("!reset");
+  assert.match(f.sent.at(-1)!.payload.content, /Wait for pending primary messages/);
+  const count = f.sent.length;
+  await f.send("!reset", { author: { id: guest, bot: false } });
+  assert.equal(f.sent.length, count);
+  await f.flush();
+  assert.match(seen[1], /old-primary-marker/);
+
+  await f.send("!session study");
+  await f.send("!reset");
+  assert.match(f.sent.at(-1)!.payload.content, /Back in primary.*Context reset/);
+  await f.send("!sessions");
+  assert.match(f.sent.at(-1)!.payload.content, /Active · primary/);
+  await f.a.ask("new-primary-marker", "after-reset");
+  assert.match(seen[2], /new-primary-marker/);
+  assert.match(seen[2], /profile-marker/);
+  assert.doesNotMatch(seen[2], /old-primary-marker|queued-primary-marker/);
+  assert.equal(f.a.db.prepare("SELECT prompt FROM messages WHERE request=?").get("before-reset")?.prompt, "old-primary-marker");
+});
 test(
   "Discord approval buttons require an owner DM on a bot-authored card and settle once",
   { timeout: 10000 },
