@@ -17,7 +17,7 @@ import {
   BACKGROUND_CONTEXT as ctx,
   withAbortSignal,
 } from "@earendil-works/chord/context";
-import { createModels, type Provider } from "@earendil-works/pi-ai/models";
+import { createModels, type CreateModelsOptions, type Provider } from "@earendil-works/pi-ai/models";
 import {
   type LiveState,
   AssistantEntry,
@@ -31,6 +31,7 @@ export async function openAssistant(
   provider: Provider,
   model: { provider: string; modelId: string },
   options?: JevOptions,
+  credentials?: CreateModelsOptions["credentials"],
 ) {
   const decide = jev(options);
   const servers = mcpServers();
@@ -52,7 +53,7 @@ export async function openAssistant(
     (t) => t.name === "read_skill" || t.name === "list_skills",
   );
   const configured = new Set<number>();
-  const models = createModels();
+  const models = createModels({ credentials });
   models.setProvider(provider);
   // Pi Durable 1.10 reports beforeRequest failures and continues. Guard the
   // generation dispatch using a one-use object identity, never prompt text.
@@ -77,7 +78,7 @@ export async function openAssistant(
   try {
     const primary = await harness.root(ctx, { agent: { model } });
     owner = primary.id;
-    await primary.configure({ maxTurns: 12 }, ctx);
+    await primary.configure({ model, maxTurns: 12 }, ctx);
     harness.resume();
     return {
       routingError: unavailable,
@@ -153,7 +154,7 @@ export async function openAssistant(
               );
         if (!root) throw new Error("Unknown conversation");
         if (root.id !== owner && !configured.has(root.id)) {
-          await root.configure({ tools: readers }, ctx);
+          await root.configure({ model, tools: readers }, ctx);
           configured.add(root.id);
         }
         const submission = await root.submit(

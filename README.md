@@ -30,6 +30,14 @@ Open [the dashboard](http://127.0.0.1:4381) and enter the token. The web shell i
 3. In Skills, add a named Markdown procedure, inspect the draft and activate it. Ask Tasuke to load the skill by name. Activating an older version rolls back.
 4. In Schedules, enter a five-field cron expression such as `0 8 * * 1-5` and a time zone such as `Asia/Tokyo`. Completed runs appear under Tasks.
 
+### Sign in with ChatGPT instead of an OpenAI API key
+
+In `~/.tasuke/config.json`, replace the `openai` section with `"openai": { "provider": "openai-codex" }`. Omit the API-mode model (`gpt-5-mini`); Codex mode defaults to `gpt-6-luna`. Finish any in-flight work before switching providers.
+
+With the daemon stopped, run `pnpm config:login` in an interactive terminal and open the printed link. If the browser cannot reach the local callback, paste the final browser URL into the terminal prompt. Tasuke keeps its own credentials in `codex-auth.json` in the data directory; treat this file as a secret. Re-run login if access expires. Then run `pnpm config:check` and `pnpm daemon` as usual.
+
+Chat uses your plan’s Codex allowance. Jev still requires `TYPESAFE_API_KEY`. Voice transcription is not covered by this sign-in and still requires a separate `OPENAI_API_KEY` in the daemon environment.
+
 ### Configuration
 
 [config.example.json](config.example.json) shows every integration. Start with the generated file and copy only the sections you use. For example, a single local file can contain the following settings. Keep the generated token and replace the example credentials.

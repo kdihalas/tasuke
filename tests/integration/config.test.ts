@@ -12,6 +12,7 @@ import {
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { loadConfig, initConfig } from "../../packages/config/file.ts";
+import { codexCredentials, readCodexCredential } from "../../packages/runtime/codex.ts";
 import { mcpServers } from "../../packages/mcp/index.ts";
 const run = promisify(execFile);
 function setup(t: TestContext) {
@@ -59,6 +60,28 @@ test("private starter is exclusive and startup can use a single JSON file", asyn
   assert.deepEqual(mcpServers(target).names, ["demo"]);
   assert.ok(!target.TASUKE_MCP_SERVERS?.includes("private-token"));
 });
+test("Codex startup uses stored OAuth credentials without an OpenAI API key", async (t) => {
+  const { dir, write } = setup(t);
+  write({
+    server: { token: "w".repeat(40) },
+    openai: { provider: "openai-codex", apiKey: { env: "MISSING" } },
+    jev: { apiKey: "test-jev" },
+  });
+  const check = () => run(process.execPath, ["apps/server/config.ts", "check"], { env: { TASUKE_HOME: dir } });
+  await assert.rejects(check(), /pnpm config:login/);
+  const store = await codexCredentials(dir);
+  const oauth = { type: "oauth", access: "test-access", refresh: "test-refresh", expires: Date.now() + 60_000 } as const;
+  await store.modify("openai-codex", async () => oauth);
+  const reopened = await codexCredentials(dir);
+  assert.deepEqual(await reopened.read("openai-codex"), oauth);
+  await reopened.modify("openai-codex", async () => ({ ...oauth, refresh: "rotated" }));
+  assert.equal(readCodexCredential(dir)?.refresh, "rotated");
+  assert.equal(statSync(join(dir, "codex-auth.json")).mode & 0o777, 0o600);
+  const { stdout, stderr } = await check();
+  assert.match(stdout, /Validated/);
+  assert.doesNotMatch(stdout + stderr, /test-access|rotated/);
+});
+
 test("example supports overrides, arrays, MCP references and kit settings", () => {
   const env: NodeJS.ProcessEnv = {
     TASUKE_CONFIG: "config.example.json",

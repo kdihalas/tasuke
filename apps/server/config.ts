@@ -1,4 +1,5 @@
 import { loadConfig, initConfig } from "@tasuke/config/file.ts";
+import { chatModel } from "@tasuke/runtime/local.ts";
 import { mcpServers } from "@tasuke/mcp/index.ts";
 import { telegramConfig } from "@tasuke/telegram/telegram.ts";
 import { discordConfig } from "@tasuke/discord/index.ts";
@@ -11,8 +12,7 @@ export function serverConfig() {
     throw Error(
       "Set server.token or TASUKE_TOKEN to a random 32–128 character base64url token",
     );
-  if (!env.OPENAI_API_KEY?.trim())
-    throw Error("Missing openai.apiKey or OPENAI_API_KEY");
+  chatModel();
   if (!env.TYPESAFE_API_KEY?.trim())
     throw Error("Missing jev.apiKey or TYPESAFE_API_KEY");
   const port = Number(env.TASUKE_PORT ?? 4381);

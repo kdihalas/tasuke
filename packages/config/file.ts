@@ -49,7 +49,11 @@ const schema = z.strictObject({
     })
     .optional(),
   openai: z
-    .strictObject({ apiKey: secret.optional(), model: text.optional() })
+    .strictObject({
+      provider: z.enum(["openai", "openai-codex"]).optional(),
+      apiKey: secret.optional(),
+      model: text.optional(),
+    })
     .optional(),
   jev: z.strictObject({ apiKey: secret }).optional(),
   channels: z
@@ -107,7 +111,7 @@ export function initConfig(env: NodeJS.ProcessEnv = process.env) {
 
 // Translate once at the process boundary so existing SDK and adapter settings
 // remain compatible. Never interpret arbitrary JSON keys as process variables.
-export function loadConfig(env: NodeJS.ProcessEnv = process.env, cli = false) {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, cli: boolean | "login" = false) {
   const file = configPath(env);
   let raw: string;
   try {
@@ -145,6 +149,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cli = false) {
     set(key, ref);
   }
   if (cfg.dataDir) set("TASUKE_HOME", resolve(dirname(file), cfg.dataDir));
+  if (cli === "login") {
+    Object.assign(env, updates);
+    return file;
+  }
   set("TASUKE_PORT", cfg.server?.port?.toString());
   set("TASUKE_URL", cfg.cli?.url);
   const remote = cli && !!(env.TASUKE_URL ?? updates.TASUKE_URL);
@@ -153,8 +161,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, cli = false) {
     Object.assign(env, updates);
     return file;
   }
+  set("TASUKE_PROVIDER", cfg.openai?.provider);
   set("TASUKE_MODEL", cfg.openai?.model);
-  credential("OPENAI_API_KEY", cfg.openai?.apiKey);
+  if ((env.TASUKE_PROVIDER ?? updates.TASUKE_PROVIDER) !== "openai-codex")
+    credential("OPENAI_API_KEY", cfg.openai?.apiKey);
   credential("TYPESAFE_API_KEY", cfg.jev?.apiKey);
   if (!cli)
     for (const channel of ["telegram", "discord", "slack"] as const) {

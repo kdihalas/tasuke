@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node apps/cli/cli.ts",
     "config:init": "node apps/server/config.ts init",
+    "config:login": "node apps/server/login.ts",
     "config:check": "node apps/server/config.ts check",
     "daemon": "node apps/server/daemon.ts",
     "test": "node --test --test-concurrency=2 tests/*/*.test.ts",
